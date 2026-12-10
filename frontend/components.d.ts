@@ -12,6 +12,7 @@ declare module 'vue' {
     NoClient: typeof import('./src/components/NoClient.vue')['default']
     PackageTab: typeof import('./src/components/PackageTab.vue')['default']
     PageBar: typeof import('./src/components/PageBar.vue')['default']
+    PdfViewer: typeof import('./src/components/PdfViewer.vue')['default']
     PeriodSelect: typeof import('./src/components/PeriodSelect.vue')['default']
     Pill: typeof import('./src/components/Pill.vue')['default']
     ReportTab: typeof import('./src/components/ReportTab.vue')['default']

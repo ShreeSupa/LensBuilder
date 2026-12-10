@@ -63,10 +63,7 @@
         </section>
       </template>
       <section class="border-t border-gray-200 py-4 text-sm text-gray-600">{{ C.policies_label }} ({{ data.property.policies.length }}) and {{ C.occupants_label }} ({{ data.property.occupants.length }}) print from the <b>Insurance &amp; schedule</b> tab.</section>
-      <div v-if="pdfUrl" class="mt-2 rounded-xl border border-gray-200 p-3">
-        <div class="mb-2 flex items-center justify-between"><b>Summary preview</b><a :href="pdfUrl" target="_blank" class="btn-lens"><FeatherIcon name="download" class="h-4 w-4" />Open PDF</a></div>
-        <iframe :src="pdfUrl" class="h-[720px] w-full rounded border border-gray-200" title="Summary preview" />
-      </div>
+      <PdfViewer v-if="pdfUrl" :src="pdfUrl" title="Summary preview" class="mt-2" />
     </template>
   </div>
 </template>
@@ -74,6 +71,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { Button, FeatherIcon, call } from 'frappe-ui'
 import Pill from './Pill.vue'
+import PdfViewer from './PdfViewer.vue'
 import { monthLabel, toast, errText } from '../store'
 const props = defineProps({ data: Object })
 const emit = defineEmits(['changed'])

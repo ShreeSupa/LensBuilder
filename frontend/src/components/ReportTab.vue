@@ -42,10 +42,7 @@
         </tbody>
       </table>
     </div>
-    <div v-if="R?.output_file" class="rounded-xl border border-gray-200 p-3">
-      <div class="mb-2 flex items-center justify-between"><b>Preview · {{ R.page_count }} pages</b><a :href="R.output_file" target="_blank" class="text-sm text-gray-600 hover:underline">Open in a new tab</a></div>
-      <iframe :key="R.output_file + (R.built_on || '')" :src="R.output_file + '#view=FitH'" class="h-[760px] w-full rounded border border-gray-200 bg-gray-50" title="Report preview" />
-    </div>
+    <PdfViewer v-if="R?.output_file" :src="R.output_file + '?v=' + (R.built_on || '')" :title="`Preview · ${R.page_count} pages`" />
     <pre v-if="R?.build_log" class="whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-sm text-gray-600">{{ R.build_log }}</pre>
   </div>
 </template>
@@ -53,6 +50,7 @@
 import { computed, ref } from 'vue'
 import { Button, FeatherIcon, FileUploader, call } from 'frappe-ui'
 import Pill from './Pill.vue'
+import PdfViewer from './PdfViewer.vue'
 import { monthLabel, toast, errText } from '../store'
 const props = defineProps({ data: Object })
 const emit = defineEmits(['changed'])

@@ -10,6 +10,7 @@
           <td class="text-right tabular-nums">{{ r.page_count || '' }}</td><td class="text-sm text-gray-600">{{ (r.built_on || '').slice(0, 16) }}</td>
           <td class="whitespace-nowrap text-right">
             <Button size="sm" @click="act(r, 'build')">Build</Button>
+            <Button v-if="r.output_file" size="sm" class="ml-1" @click="prev = r">Preview</Button>
             <a v-if="r.output_file" :href="r.output_file" target="_blank" class="btn-lens ml-1 !h-6 !px-2 text-sm">Download</a>
             <Button v-if="r.status === 'Built'" size="sm" class="ml-1" @click="act(r, 'mark_sent')">Mark sent</Button>
           </td>
@@ -18,15 +19,22 @@
       </tbody>
     </table>
   </div>
+  <Dialog :model-value="!!prev" :options="{ size: '5xl' }" @update:model-value="(v) => !v && (prev = null)">
+    <template #body>
+      <div class="p-3"><PdfViewer v-if="prev" :src="prev.output_file + '?v=' + (prev.built_on || '')" :title="`${prev.property} · ${monthLabel(store.period)}`" height="80vh" /></div>
+    </template>
+  </Dialog>
 </template>
 <script setup>
-import { watch } from 'vue'
-import { Button, FeatherIcon, call, createResource } from 'frappe-ui'
+import { ref, watch } from 'vue'
+import { Button, Dialog, FeatherIcon, call, createResource } from 'frappe-ui'
+import PdfViewer from '../components/PdfViewer.vue'
 import PageBar from '../components/PageBar.vue'
 import PeriodSelect from '../components/PeriodSelect.vue'
 import Pill from '../components/Pill.vue'
 import { store, monthLabel, toast, errText } from '../store'
 const runs = createResource({ url: 'frappe.client.get_list', makeParams: () => ({ doctype: 'Lens Report Run', fields: ['name', 'property', 'status', 'missing_reports', 'page_count', 'built_on', 'output_file'], filters: { period: store.period, client: store.client }, order_by: 'property asc', limit_page_length: 0 }), auto: true })
 watch(() => store.period, () => runs.reload())
+const prev = ref(null)
 async function act(r, action) { try { await call('lens_builder.api.run_action', { name: r.name, action }); toast(action === 'build' ? 'Built' : 'Marked sent'); runs.reload() } catch (e) { toast(errText(e)) } }
 </script>

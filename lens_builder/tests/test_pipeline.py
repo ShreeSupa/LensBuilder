@@ -124,6 +124,8 @@ class TestLensPipeline(IntegrationTestCase):
 		self.assertIn("File shows October 2026", bank.match_note)
 
 		second = simulate_yardi_email(paths)
-		repeats = frappe.get_all("Lens Inbound File", filters={"communication": second}, fields=["status"])
-		self.assertTrue(repeats)
-		self.assertEqual({r.status for r in repeats}, {"Ignored"})
+		newer = frappe.get_all("Lens Inbound File", filters={"communication": second}, fields=["status"])
+		older = frappe.get_all("Lens Inbound File", filters={"communication": first}, fields=["status"])
+		self.assertTrue(newer)
+		self.assertNotIn("Ignored", {r.status for r in newer})
+		self.assertEqual({r.status for r in older}, {"Ignored"})

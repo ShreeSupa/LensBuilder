@@ -363,9 +363,9 @@ def reprocess_emails(days: int = 30) -> dict:
 				values["period"], values["period_source"] = classify.period_from_content(_file_bytes(r.source_file), r.file_type)
 			except Exception:
 				pass
-		note = "; ".join(x for x in (r.match_note or "").split("; ") if x and not x.startswith(("File shows ", "Same file already")))
+		note = "; ".join(x for x in (r.match_note or "").split("; ") if x and not x.startswith(("File shows ", "Same file already", "Replaced by a newer copy")))
 		values["match_note"] = note
-		if r.status == "Ignored" and "Same file already" in (r.match_note or ""):
+		if r.status == "Ignored" and ("Same file already" in (r.match_note or "") or "Replaced by a newer copy" in (r.match_note or "")):
 			values["status"] = "Matched" if r.property and frappe.db.get_value("Lens Inbound File", r.name, "report_type") else "Unmatched"
 		frappe.db.set_value("Lens Inbound File", r.name, values)
 	for names in emails.values():

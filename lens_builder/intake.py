@@ -206,27 +206,28 @@ def _settle_period(names: list[str]):
 		frappe.db.set_value("Lens Inbound File", r.name, values)
 
 
-def _content_hash(file_url: str | None) -> str | None:
-	if not file_url:
-		return None
-	return frappe.db.get_value("File", {"file_url": file_url}, "content_hash")
-
-
 def _mark_repeats(names: list[str]):
-	"""Yardi sometimes sends the same email twice; keep the first copy of each file (same content)."""
-	rows = frappe.get_all("Lens Inbound File", filters={"name": ["in", names], "status": ["in", ["Matched", "Unmatched"]]}, fields=["name", "property", "period", "file_name", "source_file", "creation"])
-	for r in rows:
-		digest = _content_hash(r.source_file)
-		if not (r.property and digest):
-			continue
-		earlier = frappe.get_all(
+	"""Yardi sometimes sends a report again (a re-run or a correction). Keep the newest copy.
+
+	Copies are recognised by file name, property and month: Yardi makes the PDF afresh each time,
+	so the bytes differ even when nothing changed. Files loaded by hand are left alone.
+	"""
+	rows = frappe.get_all("Lens Inbound File", filters={"name": ["in", names]}, fields=["property", "period", "file_name"])
+	for key in {(r.property, r.period, r.file_name) for r in rows if r.property and r.period}:
+		copies = frappe.get_all(
 			"Lens Inbound File",
-			filters={"property": r.property, "period": r.period, "name": ["!=", r.name], "status": ["not in", ["Ignored", "Error"]], "creation": ["<", r.creation]},
-			fields=["name", "communication", "source_file"], order_by="creation asc",
+			filters={"property": key[0], "period": key[1], "file_name": key[2], "status": ["not in", ["Error"]], "period_source": ["!=", "Chosen by user"]},
+			fields=["name", "status", "communication", "match_note"], order_by="received_on desc, creation desc",
 		)
-		first = next((e for e in earlier if _content_hash(e.source_file) == digest), None)
-		if first:
-			frappe.db.set_value("Lens Inbound File", r.name, {"status": "Ignored", "match_note": f"Same file already received in email {first.communication}"})
+		live = [c for c in copies if not (c.status == "Ignored" and "Removed from the report" in (c.match_note or ""))]
+		if len(live) < 2:
+			continue
+		newest = live[0]
+		if newest.status == "Ignored":
+			frappe.db.set_value("Lens Inbound File", newest.name, {"status": "Matched" if frappe.db.get_value("Lens Inbound File", newest.name, "report_type") else "Unmatched", "match_note": ""})
+		for old in live[1:]:
+			if old.status != "Ignored":
+				frappe.db.set_value("Lens Inbound File", old.name, {"status": "Ignored", "match_note": f"Replaced by a newer copy (email {newest.communication})"})
 
 
 def _log_error(comm, file_name, message):

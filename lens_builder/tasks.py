@@ -1,0 +1,76 @@
+"""Background pipeline: pick up mail, file it, group it into monthly runs, build complete runs."""
+
+import frappe
+from frappe.utils import add_days, nowdate
+
+from lens_builder.intake import clients_for_sender, process_communication
+
+
+def run_pipeline():
+	"""Scheduled every 5 minutes. Each step is safe to repeat."""
+	sweep_mail()
+	retry_unmatched()
+	assemble_runs()
+
+
+def sweep_mail(days: int = 45) -> int:
+	"""Process received emails from report senders that have no stored files yet."""
+	done = 0
+	for c in frappe.get_all(
+		"Communication",
+		filters={"sent_or_received": "Received", "communication_date": [">=", add_days(nowdate(), -days)]},
+		fields=["name", "sender"],
+	):
+		if not clients_for_sender(c.sender):
+			continue
+		if frappe.db.exists("Lens Inbound File", {"communication": c.name}):
+			continue
+		if process_communication(c.name):
+			done += 1
+	return done
+
+
+def retry_unmatched():
+	"""Re-check unmatched files, e.g. after a property or report type was added."""
+	from lens_builder import classify
+
+	for f in frappe.get_all("Lens Inbound File", filters={"status": "Unmatched"}, fields=["name", "file_name"]):
+		prop = classify.detect_property(f.file_name)
+		rtype = classify.detect_report_type(f.file_name, prop)
+		if prop and rtype:
+			frappe.db.set_value("Lens Inbound File", f.name, {
+				"property": prop, "report_type": rtype, "status": "Matched",
+				"client": frappe.db.get_value("Lens Property", prop, "client"), "match_note": "Matched on retry",
+			})
+
+
+def assemble_runs() -> list[str]:
+	"""Create or refresh one run per property and month; build those that are complete."""
+	touched = []
+	pairs = frappe.get_all(
+		"Lens Inbound File",
+		filters={"status": "Matched"},
+		fields=["property", "period"],
+		group_by="property, period",
+	)
+	for p in pairs:
+		if not p.property or not p.period:
+			continue
+		run = get_or_create_run(p.property, p.period)
+		if run.status == "Sent":
+			continue
+		changed = run.refresh_items()
+		auto = frappe.db.get_value("Lens Client", run.client, "auto_build")
+		if auto and not run.missing_reports and (changed or run.status in ("Collecting", "Ready")):
+			run.build()
+		elif changed:
+			run.save(ignore_permissions=True)
+		touched.append(run.name)
+	return touched
+
+
+def get_or_create_run(prop: str, period):
+	name = frappe.db.get_value("Lens Report Run", {"property": prop, "period": period})
+	if name:
+		return frappe.get_doc("Lens Report Run", name)
+	return frappe.get_doc({"doctype": "Lens Report Run", "property": prop, "period": period}).insert(ignore_permissions=True)

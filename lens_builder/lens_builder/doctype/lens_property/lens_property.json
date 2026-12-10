@@ -1,0 +1,150 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-10 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "client",
+  "property_code",
+  "property_name",
+  "cb1",
+  "legal_name",
+  "cover_entity",
+  "address",
+  "active",
+  "sb_rcp",
+  "send_to",
+  "cc",
+  "sb_pkg",
+  "package"
+ ],
+ "fields": [
+  {
+   "fieldname": "client",
+   "fieldtype": "Link",
+   "label": "Client",
+   "options": "Lens Client",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "property_code",
+   "fieldtype": "Data",
+   "label": "Property Code",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "property_name",
+   "fieldtype": "Data",
+   "label": "Property Name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break",
+   "label": "Cb1"
+  },
+  {
+   "fieldname": "legal_name",
+   "fieldtype": "Data",
+   "label": "Legal Name",
+   "description": "Title used on summaries"
+  },
+  {
+   "fieldname": "cover_entity",
+   "fieldtype": "Small Text",
+   "label": "Cover \u201cSubmitted to\u201d"
+  },
+  {
+   "fieldname": "address",
+   "fieldtype": "Small Text",
+   "label": "Address"
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Active",
+   "default": "1"
+  },
+  {
+   "fieldname": "sb_rcp",
+   "fieldtype": "Section Break",
+   "label": "Recipients"
+  },
+  {
+   "fieldname": "send_to",
+   "fieldtype": "Data",
+   "label": "Send To",
+   "options": "Email"
+  },
+  {
+   "fieldname": "cc",
+   "fieldtype": "Data",
+   "label": "Cc"
+  },
+  {
+   "fieldname": "sb_pkg",
+   "fieldtype": "Section Break",
+   "label": "Report package"
+  },
+  {
+   "fieldname": "package",
+   "fieldtype": "Table",
+   "label": "Package",
+   "options": "Lens Package Item"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 0,
+ "links": [],
+ "modified": "2026-12-10 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Lens Builder",
+ "name": "Lens Property",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "field:property_code",
+ "title_field": "property_name",
+ "show_title_field_in_link": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Lens Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Lens User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  }
+ ]
+}

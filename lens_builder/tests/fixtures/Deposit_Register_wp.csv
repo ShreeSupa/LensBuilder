@@ -1,0 +1,7 @@
+Deposit Register,,,,
+Sample Commerce Center,,,,
+Date,Batch,Payer,Reference,Amount
+10/03/2026,1201,Sample Tenant A LLC,CHK 1001,"$1,250.00"
+10/05/2026,1202,Sample Tenant B LLC,ACH,"$980.00"
+10/14/2026,1203,Sample Tenant C LLC,CHK 1002,"$640.25"
+,,,Total,"$2,870.25"

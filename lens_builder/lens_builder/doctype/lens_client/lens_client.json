@@ -1,0 +1,206 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-10 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "client_name",
+  "short_code",
+  "accounting_system",
+  "cb1",
+  "report_name",
+  "sender_emails",
+  "enabled",
+  "sb_brand",
+  "letterhead",
+  "accent_color",
+  "cover_title",
+  "cb2",
+  "submit_label",
+  "cover_footer",
+  "sb_flow",
+  "generate_cover",
+  "generate_toc",
+  "number_pages",
+  "cb3",
+  "page_footer",
+  "auto_build",
+  "file_name_format"
+ ],
+ "fields": [
+  {
+   "fieldname": "client_name",
+   "fieldtype": "Data",
+   "label": "Client Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "short_code",
+   "fieldtype": "Data",
+   "label": "Short Code"
+  },
+  {
+   "fieldname": "accounting_system",
+   "fieldtype": "Data",
+   "label": "Accounting System",
+   "default": "Yardi"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break",
+   "label": "Cb1"
+  },
+  {
+   "fieldname": "report_name",
+   "fieldtype": "Data",
+   "label": "Report Name",
+   "default": "Management Report"
+  },
+  {
+   "fieldname": "sender_emails",
+   "fieldtype": "Small Text",
+   "label": "Sender Emails",
+   "description": "Addresses whose emails are picked up, one per line",
+   "default": "cdr@yardi.com"
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1"
+  },
+  {
+   "fieldname": "sb_brand",
+   "fieldtype": "Section Break",
+   "label": "Branding & cover"
+  },
+  {
+   "fieldname": "letterhead",
+   "fieldtype": "Attach Image",
+   "label": "Letterhead"
+  },
+  {
+   "fieldname": "accent_color",
+   "fieldtype": "Color",
+   "label": "Accent Color",
+   "default": "#a07c3a"
+  },
+  {
+   "fieldname": "cover_title",
+   "fieldtype": "Data",
+   "label": "Cover Title",
+   "default": "Financial & Management Report"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break",
+   "label": "Cb2"
+  },
+  {
+   "fieldname": "submit_label",
+   "fieldtype": "Data",
+   "label": "Submit Label",
+   "default": "Submitted to:"
+  },
+  {
+   "fieldname": "cover_footer",
+   "fieldtype": "Small Text",
+   "label": "Cover Footer"
+  },
+  {
+   "fieldname": "sb_flow",
+   "fieldtype": "Section Break",
+   "label": "Report creation"
+  },
+  {
+   "fieldname": "generate_cover",
+   "fieldtype": "Check",
+   "label": "Generate Cover",
+   "default": "1"
+  },
+  {
+   "fieldname": "generate_toc",
+   "fieldtype": "Check",
+   "label": "Generate Toc",
+   "default": "1"
+  },
+  {
+   "fieldname": "number_pages",
+   "fieldtype": "Check",
+   "label": "Number Pages",
+   "default": "1"
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break",
+   "label": "Cb3"
+  },
+  {
+   "fieldname": "page_footer",
+   "fieldtype": "Data",
+   "label": "Page Footer",
+   "default": "{code} {report} \u00b7 {period}  \u00b7  Page {n} of {total}"
+  },
+  {
+   "fieldname": "auto_build",
+   "fieldtype": "Check",
+   "label": "Build automatically when complete",
+   "default": "1"
+  },
+  {
+   "fieldname": "file_name_format",
+   "fieldtype": "Data",
+   "label": "File Name Format",
+   "default": "{code} {report} - {period}.pdf"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 0,
+ "links": [],
+ "modified": "2026-12-10 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Lens Builder",
+ "name": "Lens Client",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "field:client_name",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Lens Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Lens User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  }
+ ]
+}

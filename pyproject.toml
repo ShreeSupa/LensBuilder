@@ -1,0 +1,12 @@
+[project]
+name = "lens_builder"
+authors = [{ name = "Renocrew Solutions LLP", email = "hello@renocrew.com" }]
+description = "Collects accounting-system report emails, files them by property and month, and merges them into one PDF report"
+requires-python = ">=3.14"
+readme = "README.md"
+dynamic = ["version"]
+dependencies = ["reportlab>=4.2"]
+
+[build-system]
+requires = ["flit_core >=3.4,<4"]
+build-backend = "flit_core.buildapi"

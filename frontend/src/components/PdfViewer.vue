@@ -31,7 +31,14 @@ import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs'
 // Bundled as text and started from a Blob, so it works whatever MIME type the server gives .mjs files.
 import workerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
 
-pdfjs.GlobalWorkerOptions.workerPort ||= new Worker(URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })), { type: 'module' })
+const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
+// One worker per open document: destroying a document then cannot break the next one.
+let worker = null
+function freshWorker() {
+  worker?.destroy()
+  worker = new pdfjs.PDFWorker({ port: new Worker(workerUrl, { type: 'module' }) })
+  return worker
+}
 
 const props = defineProps({ src: String, title: { type: String, default: 'Preview' }, height: { type: String, default: '780px' } })
 const pages = ref(0), current = ref(1), zoom = ref(1), loading = ref(false), error = ref('')
@@ -46,8 +53,8 @@ async function load() {
     const res = await fetch(props.src, { credentials: 'same-origin' })
     if (!res.ok) throw new Error(`Could not load the PDF (${res.status})`)
     const data = new Uint8Array(await res.arrayBuffer())
-    if (doc) doc.destroy()
-    doc = await pdfjs.getDocument({ data }).promise
+    if (doc) await doc.destroy()
+    doc = await pdfjs.getDocument({ data, worker: freshWorker() }).promise
     if (my !== token) return
     pages.value = doc.numPages
     await nextTick()
@@ -84,5 +91,5 @@ function onScroll() {
 }
 
 watch(() => props.src, (s) => s && load(), { immediate: true })
-onBeforeUnmount(() => { token++; doc?.destroy() })
+onBeforeUnmount(async () => { token++; await doc?.destroy(); worker?.destroy(); worker = null })
 </script>

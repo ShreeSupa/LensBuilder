@@ -99,3 +99,31 @@ class TestLensPipeline(IntegrationTestCase):
 		self.assertEqual(run.status, "Built", run.build_log)
 		kinds = {i.report_type: i.source_kind for i in run.items}
 		self.assertEqual(kinds["Management Summary"], "Written (Approved)")
+
+	def test_report_period_markers_decide_the_month_and_repeats_are_set_aside(self):
+		import tempfile
+
+		folder = tempfile.mkdtemp()
+		files = {
+			"Balance_Sheet_wp_Cash.csv": "Balance Sheet,\nPeriod = Nov 2026,\nAccount,Amount\nCash,100\n",
+			"Cash_Flow_wp_Cash.csv": "Cash Flow,\nPeriod = Nov 2026,\nAccount,Amount\nRent,50\n",
+			"Bank_Register_wp.csv": "Bank Register,\nDate Range :10/01/2026 - 10/31/2026,\nDate,Amount\n10/02/2026,5\n",
+			"Management_Financial_Report_wp.csv": "Management Financial Report,\nDecember 2026,\nProperty,wp\n",
+		}
+		paths = []
+		for name, text in files.items():
+			path = os.path.join(folder, name)
+			with open(path, "w") as f:
+				f.write(text)
+			paths.append(path)
+
+		first = simulate_yardi_email(paths)
+		rows = frappe.get_all("Lens Inbound File", filters={"communication": first}, fields=["file_name", "period", "status", "match_note"])
+		self.assertEqual({str(r.period) for r in rows}, {"2026-11-01"})
+		bank = next(r for r in rows if r.file_name.startswith("Bank_Register"))
+		self.assertIn("File shows October 2026", bank.match_note)
+
+		second = simulate_yardi_email(paths)
+		repeats = frappe.get_all("Lens Inbound File", filters={"communication": second}, fields=["status"])
+		self.assertTrue(repeats)
+		self.assertEqual({r.status for r in repeats}, {"Ignored"})

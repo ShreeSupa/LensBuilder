@@ -7,7 +7,7 @@ from collections import Counter
 from email.utils import getaddresses
 
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import getdate, now_datetime
 from frappe.utils.file_manager import save_file
 
 from lens_builder import classify
@@ -84,7 +84,8 @@ def process_communication(communication: str) -> list[str]:
 				created.append(name)
 	if created:
 		_agree_on_property(created, clients)
-		_fill_missing_periods(created)
+		# Attachments can arrive one at a time; settle the month over the whole email each time.
+		settle_email(frappe.get_all("Lens Inbound File", filters={"communication": communication}, pluck="name"))
 	return created
 
 
@@ -132,9 +133,9 @@ def file_and_classify(doc, content: bytes, clients: list[str] | None = None, sub
 		doc.client = frappe.db.get_value("Lens Property", doc.property, "client")
 	doc.report_type = classify.detect_report_type(doc.file_name, doc.property)
 
-	month = classify.month_from_content(content, doc.file_type)
+	month, how = classify.period_from_content(content, doc.file_type)
 	if month:
-		doc.period, doc.period_source = month, "File contents"
+		doc.period, doc.period_source = month, how
 	elif subject and classify.month_from_text(subject):
 		doc.period, doc.period_source = classify.month_from_text(subject), "Email subject"
 
@@ -169,17 +170,54 @@ def _agree_on_property(names: list[str], clients: list[str]):
 			})
 
 
-def _fill_missing_periods(names: list[str]):
-	"""Files without a month take the month most files in the same email show, else the month before receipt."""
-	rows = frappe.get_all("Lens Inbound File", filters={"name": ["in", names]}, fields=["name", "period", "received_on"])
-	found = Counter(r.period for r in rows if r.period)
-	common = found.most_common(1)[0][0] if found else None
+def settle_email(names: list[str]):
+	"""Give every file in one email the same month, then set aside files that already arrived."""
+	_settle_period(names)
+	_mark_repeats(names)
+
+
+def _settle_period(names: list[str]):
+	"""Yardi sends one month's package per email, so all its files share one month.
+
+	Yardi period markers ("Period = Nov 2026", "Post To: 11/2026") decide; written-out months
+	(cover print dates, narrative text) count only when no file has a marker.
+	"""
+	rows = frappe.get_all("Lens Inbound File", filters={"name": ["in", names]}, fields=["name", "period", "period_source", "received_on", "match_note"])
+	if not rows:
+		return
+	strong = Counter(r.period for r in rows if r.period and r.period_source == classify.PERIOD_STRONG)
+	weak = Counter(r.period for r in rows if r.period and r.period_source in (classify.PERIOD_WEAK, "File contents", "Email subject"))
+	votes = strong or weak
+	if votes:
+		top = max(votes.values())
+		period = max(p for p, n in votes.items() if n == top)  # a tie goes to the later month
+		why = "Report period in most files of the email" if strong else "Month most files in the email show"
+	else:
+		period, why = classify.default_period(rows[0].received_on), "Month before the email"
+	label = getdate(period).strftime("%B %Y")
 	for r in rows:
-		if r.period:
+		values = {"period": period}
+		if r.period and getdate(r.period) != getdate(period):
+			note = f"File shows {getdate(r.period).strftime('%B %Y')}; filed with the rest of the email ({label})"
+			values["match_note"] = "; ".join(x for x in (r.match_note, note) if x)
+			values["period_source"] = why
+		elif not r.period:
+			values["period_source"] = why
+		frappe.db.set_value("Lens Inbound File", r.name, values)
+
+
+def _mark_repeats(names: list[str]):
+	"""Yardi sometimes sends the same email twice; keep the first copy of each file."""
+	for r in frappe.get_all("Lens Inbound File", filters={"name": ["in", names], "status": ["in", ["Matched", "Unmatched"]]}, fields=["name", "property", "period", "file_name", "source_file", "creation"]):
+		if not (r.property and r.source_file):
 			continue
-		period = common or classify.default_period(r.received_on)
-		source = "Other files in the email" if common else "Month before the email"
-		frappe.db.set_value("Lens Inbound File", r.name, {"period": period, "period_source": source})
+		first = frappe.get_all(
+			"Lens Inbound File",
+			filters={"property": r.property, "period": r.period, "source_file": r.source_file, "name": ["!=", r.name], "status": ["not in", ["Ignored", "Error"]], "creation": ["<=", r.creation]},
+			fields=["name", "communication"], order_by="creation asc", limit=1,
+		)
+		if first:
+			frappe.db.set_value("Lens Inbound File", r.name, {"status": "Ignored", "match_note": f"Same file already received in email {first[0].communication}"})
 
 
 def _log_error(comm, file_name, message):
@@ -210,5 +248,5 @@ def process_upload(file_doc: str) -> list[str]:
 			created.append(n)
 	if created:
 		_agree_on_property(created, clients)
-		_fill_missing_periods(created)
+		settle_email(created)
 	return created

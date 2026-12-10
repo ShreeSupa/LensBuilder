@@ -13,6 +13,30 @@ MONTHS = [
 ]
 MONTH_RE = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{4})\b", re.I)
 ISO_MONTH_RE = re.compile(r"\b(20\d{2})[-_](0[1-9]|1[0-2])\b")
+ABBR = [m[:3] for m in MONTHS]
+
+# Report-period markers that Yardi prints in report headers. These name the period the figures
+# cover, so they win over any other month in the file (print dates, narrative text).
+_MON = r"(" + "|".join(ABBR) + r")[a-z]*\.?"
+PERIOD_MARKERS = [
+	(re.compile(r"\bPeriod\s*=\s*" + _MON + r"\s+(\d{4})", re.I), "name"),
+	(re.compile(r"\bPost\s*To\s*:?\s*(\d{1,2})/(\d{4})", re.I), "num"),
+	(re.compile(r"\bDate\s*Range\s*:?\s*\d{1,2}/\d{1,2}/\d{4}\s*-\s*(\d{1,2})/\d{1,2}/(\d{4})", re.I), "num"),
+	(re.compile(r"\b(?:As\s*of\s*Date|Age\s*As\s*Of|As\s*Of)\s*:?\s*(\d{1,2})/\d{1,2}/(\d{4})", re.I), "num"),
+	(re.compile(r"\bPeriod\s*(?:Ending|Ended)\s*:?\s*(\d{1,2})/\d{1,2}/(\d{4})", re.I), "num"),
+]
+
+
+def report_period(text: str) -> date | None:
+	"""The period a Yardi report covers, read from its header markers."""
+	for rx, kind in PERIOD_MARKERS:
+		m = rx.search(text or "")
+		if not m:
+			continue
+		month = ABBR.index(m.group(1).lower()[:3]) + 1 if kind == "name" else int(m.group(1))
+		if 1 <= month <= 12:
+			return date(int(m.group(2)), month, 1)
+	return None
 
 # Built-in patterns: (words in the report-type name, file-name pattern, weight).
 # Checked in order, so specific rules come before general ones.
@@ -141,25 +165,40 @@ def month_from_text(text: str, allow_numeric: bool = True) -> date | None:
 	return None
 
 
-def month_from_content(content: bytes, file_type: str) -> date | None:
-	"""Report month printed near the top of the file, if any. Numeric dates are skipped: they are usually print dates."""
+def _head_text(content: bytes, file_type: str) -> str:
 	try:
 		if file_type == "pdf":
 			from pypdf import PdfReader
 
 			reader = PdfReader(io.BytesIO(content))
-			return month_from_text(reader.pages[0].extract_text() or "", False) if reader.pages else None
+			return (reader.pages[0].extract_text() or "") if reader.pages else ""
 		if file_type == "csv":
-			return month_from_text(content[:3000].decode("utf-8", "ignore"), False)
+			return content[:3000].decode("utf-8", "ignore")
 		if file_type == "xlsx":
 			from openpyxl import load_workbook
 
 			ws = load_workbook(io.BytesIO(content), read_only=True, data_only=True).worksheets[0]
-			head = " ".join(str(v) for row in ws.iter_rows(max_row=8, values_only=True) for v in row if v)
-			return month_from_text(head, False)
+			return " ".join(str(v) for row in ws.iter_rows(max_row=8, values_only=True) for v in row if v)
 	except Exception:
-		return None
-	return None
+		return ""
+	return ""
+
+
+PERIOD_STRONG, PERIOD_WEAK = "Report period", "Month in the file"
+
+
+def period_from_content(content: bytes, file_type: str) -> tuple[date | None, str | None]:
+	"""The month a file covers and how sure we are: a Yardi period marker, else a written-out month."""
+	text = _head_text(content, file_type)
+	strong = report_period(text)
+	if strong:
+		return strong, PERIOD_STRONG
+	weak = month_from_text(text, False)
+	return (weak, PERIOD_WEAK) if weak else (None, None)
+
+
+def month_from_content(content: bytes, file_type: str) -> date | None:
+	return period_from_content(content, file_type)[0]
 
 
 def default_period(received_on) -> date:

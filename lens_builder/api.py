@@ -344,6 +344,41 @@ def email_report(name: str, to: str, subject: str, message: str, cc: str | None 
 
 
 @frappe.whitelist(methods=["POST"])
+def reprocess_emails(days: int = 30) -> dict:
+	"""Work out the month again for files received in the last `days` days and update the reports."""
+	_can("Lens Inbound File", "write")
+	from lens_builder import classify
+	from lens_builder.intake import settle_email
+	from lens_builder.merge import _file_bytes
+
+	since = frappe.utils.add_days(frappe.utils.now_datetime(), -int(days))
+	rows = frappe.get_all("Lens Inbound File", filters={"creation": [">=", since], "communication": ["is", "set"]}, fields=["name", "communication", "property", "period", "file_type", "source_file", "status", "match_note"], order_by="creation asc")
+	touched, emails = set(), {}
+	for r in rows:
+		emails.setdefault(r.communication, []).append(r.name)
+		touched.add((r.property, r.period))
+		values = {"period": None, "period_source": None}
+		if r.source_file:
+			try:
+				values["period"], values["period_source"] = classify.period_from_content(_file_bytes(r.source_file), r.file_type)
+			except Exception:
+				pass
+		note = "; ".join(x for x in (r.match_note or "").split("; ") if x and not x.startswith(("File shows ", "Same file already")))
+		values["match_note"] = note
+		if r.status == "Ignored" and "Same file already" in (r.match_note or ""):
+			values["status"] = "Matched" if r.property and frappe.db.get_value("Lens Inbound File", r.name, "report_type") else "Unmatched"
+		frappe.db.set_value("Lens Inbound File", r.name, values)
+	for names in emails.values():
+		settle_email(names)
+	for r in frappe.get_all("Lens Inbound File", filters={"name": ["in", [n for v in emails.values() for n in v]]}, fields=["property", "period"]):
+		touched.add((r.property, r.period))
+	for prop, period in touched:
+		if prop and period:
+			_refresh_run(prop, period, create=True)
+	return {"emails": len(emails), "files": len(rows), "reports_updated": len([t for t in touched if all(t)])}
+
+
+@frappe.whitelist(methods=["POST"])
 def ensure_run(property: str, period: str) -> str:
 	_can("Lens Report Run", "create")
 	from lens_builder.tasks import get_or_create_run

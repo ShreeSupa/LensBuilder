@@ -206,18 +206,27 @@ def _settle_period(names: list[str]):
 		frappe.db.set_value("Lens Inbound File", r.name, values)
 
 
+def _content_hash(file_url: str | None) -> str | None:
+	if not file_url:
+		return None
+	return frappe.db.get_value("File", {"file_url": file_url}, "content_hash")
+
+
 def _mark_repeats(names: list[str]):
-	"""Yardi sometimes sends the same email twice; keep the first copy of each file."""
-	for r in frappe.get_all("Lens Inbound File", filters={"name": ["in", names], "status": ["in", ["Matched", "Unmatched"]]}, fields=["name", "property", "period", "file_name", "source_file", "creation"]):
-		if not (r.property and r.source_file):
+	"""Yardi sometimes sends the same email twice; keep the first copy of each file (same content)."""
+	rows = frappe.get_all("Lens Inbound File", filters={"name": ["in", names], "status": ["in", ["Matched", "Unmatched"]]}, fields=["name", "property", "period", "file_name", "source_file", "creation"])
+	for r in rows:
+		digest = _content_hash(r.source_file)
+		if not (r.property and digest):
 			continue
-		first = frappe.get_all(
+		earlier = frappe.get_all(
 			"Lens Inbound File",
-			filters={"property": r.property, "period": r.period, "source_file": r.source_file, "name": ["!=", r.name], "status": ["not in", ["Ignored", "Error"]], "creation": ["<=", r.creation]},
-			fields=["name", "communication"], order_by="creation asc", limit=1,
+			filters={"property": r.property, "period": r.period, "name": ["!=", r.name], "status": ["not in", ["Ignored", "Error"]], "creation": ["<", r.creation]},
+			fields=["name", "communication", "source_file"], order_by="creation asc",
 		)
+		first = next((e for e in earlier if _content_hash(e.source_file) == digest), None)
 		if first:
-			frappe.db.set_value("Lens Inbound File", r.name, {"status": "Ignored", "match_note": f"Same file already received in email {first[0].communication}"})
+			frappe.db.set_value("Lens Inbound File", r.name, {"status": "Ignored", "match_note": f"Same file already received in email {first.communication}"})
 
 
 def _log_error(comm, file_name, message):

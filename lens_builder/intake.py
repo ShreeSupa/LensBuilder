@@ -13,7 +13,7 @@ from frappe.utils.file_manager import save_file
 from lens_builder import classify
 from lens_builder.convert import ConversionError, page_count, to_pdf
 
-SUPPORTED = {"pdf", "csv", "xlsx", "xls"}
+SUPPORTED = {"pdf", "csv", "xlsx", "xls", "docx", "doc", "odt"}
 
 
 def _ext(name: str) -> str:

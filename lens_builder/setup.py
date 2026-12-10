@@ -6,7 +6,7 @@ import re
 import frappe
 from frappe import _
 
-BASE_TYPES = ["Cover Page", "Table of Contents"]
+BASE_TYPES = ["Cover Page", "Table of Contents", "Additional Pages"]
 
 
 def after_install():

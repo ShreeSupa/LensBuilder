@@ -33,12 +33,14 @@ class LensReportRun(Document):
 		self.items = []
 		missing = []
 		wanted = [{"report_type": "Cover Page", "required": 0}, {"report_type": "Table of Contents", "required": 0}] + self.package()
-		summary = frappe.db.get_value("Lens Summary", {"property": self.property, "period": self.period}, ["name", "status"], as_dict=True)
+		wanted.append({"report_type": "Additional Pages", "required": 0})
+		summary = frappe.db.get_value("Lens Summary", {"property": self.property, "period": self.period}, ["name", "status", "edited_file"], as_dict=True)
 		for row in wanted:
 			f = newest.get(row["report_type"])
 			if row["report_type"] == "Management Summary" and summary:
 				# A summary written in Lens Builder takes the place of a received file.
-				self.append("items", {"report_type": "Management Summary", "source_kind": f"Written ({summary.status})"})
+				kind = "Edited in Word" if summary.edited_file else "Written"
+				self.append("items", {"report_type": "Management Summary", "source_kind": f"{kind} ({summary.status})"})
 				if summary.status != "Approved" and row["required"]:
 					missing.append("Management Summary (not approved yet)")
 				continue
@@ -78,7 +80,7 @@ class LensReportRun(Document):
 		self.page_count = pages
 		self.built_on = now_datetime()
 		self.status = "Built"
-		log = [f"Built {pages} pages from {len([i for i in self.items if i.inbound_file or (i.source_kind or '').startswith('Written')])} sections"]
+		log = [f"Built {pages} pages from {len([i for i in self.items if i.inbound_file or (i.source_kind or '').startswith(('Written', 'Edited'))])} sections"]
 		if self.missing_reports:
 			log.append("Missing: " + ", ".join(self.missing_reports.splitlines()))
 		self.build_log = "\n".join(log + notes)

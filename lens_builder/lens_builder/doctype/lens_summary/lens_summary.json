@@ -10,7 +10,12 @@
   "cb1",
   "report_title",
   "address",
-  "occupancy"
+  "occupancy",
+  "sb_edit",
+  "edited_file",
+  "edited_source",
+  "edited_on",
+  "edited_by"
  ],
  "fields": [
   {
@@ -56,6 +61,37 @@
    "fieldname": "occupancy",
    "fieldtype": "Data",
    "label": "Occupancy"
+  },
+  {
+   "fieldname": "sb_edit",
+   "fieldtype": "Section Break",
+   "label": "Edited in Word"
+  },
+  {
+   "fieldname": "edited_file",
+   "fieldtype": "Attach",
+   "label": "Edited PDF",
+   "read_only": 1,
+   "description": "When set, this file is used in the report instead of the summary written here."
+  },
+  {
+   "fieldname": "edited_source",
+   "fieldtype": "Data",
+   "label": "Uploaded file",
+   "read_only": 1
+  },
+  {
+   "fieldname": "edited_on",
+   "fieldtype": "Datetime",
+   "label": "Uploaded on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "edited_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Uploaded by",
+   "read_only": 1
   }
  ],
  "istable": 0,

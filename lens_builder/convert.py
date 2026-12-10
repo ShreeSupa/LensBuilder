@@ -44,6 +44,8 @@ def to_pdf(content: bytes, file_type: str, title: str) -> bytes:
 		return sheets_to_pdf(_xlsx_sheets(content), title)
 	if file_type == "xls":
 		return sheets_to_pdf(_xls_sheets(content), title)
+	if file_type in ("docx", "doc", "odt"):
+		return word_to_pdf(content, file_type)
 	raise ConversionError(f"Unsupported file type: {file_type}")
 
 
@@ -171,3 +173,23 @@ def sheets_to_pdf(sheets: list[tuple[str, list[list[str]]]], title: str) -> byte
 
 def _esc(s: str) -> str:
 	return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def word_to_pdf(content: bytes, file_type: str = "docx") -> bytes:
+	"""Convert a Word document to PDF with LibreOffice, when the server has it."""
+	import os
+	import shutil
+	import subprocess
+	import tempfile
+
+	exe = shutil.which("soffice") or shutil.which("libreoffice")
+	if not exe:
+		raise ConversionError("This server cannot convert Word files. In Word, use File › Save As › PDF and upload the PDF.")
+	with tempfile.TemporaryDirectory() as tmp:
+		src = os.path.join(tmp, f"in.{file_type}")
+		# Paths are inside a temporary folder this function creates.
+		with open(src, "wb") as fh:  # nosemgrep
+			fh.write(content)
+		subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", tmp, src], check=True, timeout=180, capture_output=True)
+		with open(os.path.join(tmp, "in.pdf"), "rb") as fh:  # nosemgrep
+			return fh.read()

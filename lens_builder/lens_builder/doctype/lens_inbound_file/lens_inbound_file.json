@@ -82,7 +82,7 @@
    "fieldname": "file_type",
    "fieldtype": "Select",
    "label": "File Type",
-   "options": "\npdf\ncsv\nxlsx\nxls"
+   "options": "\npdf\ncsv\nxlsx\nxls\ndocx\ndoc\nodt"
   },
   {
    "fieldname": "source_file",

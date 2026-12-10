@@ -186,9 +186,13 @@ def set_summary(name: str, values: dict) -> dict:
 	return doc.as_dict()
 
 
-def _refresh_run(prop: str, period):
+def _refresh_run(prop: str, period, create: bool = False):
 	"""Bring the month's report run up to date; build it if it is now complete and the client builds automatically."""
 	name = frappe.db.get_value("Lens Report Run", {"property": prop, "period": period})
+	if not name and create:
+		from lens_builder.tasks import get_or_create_run
+
+		name = get_or_create_run(prop, period).name
 	if not name:
 		return
 	run = frappe.get_doc("Lens Report Run", name)
@@ -336,3 +340,85 @@ def import_properties(client: str, file_name: str, mode: str = "merge") -> dict:
 			doc.set("package", [{"report_type": r, "required": 1} for r in p["reports"]])
 		doc.save()
 	return {"properties": len(rows), "reports": sum(len(p["reports"]) for p in rows)}
+
+
+def _replace_attachment(doctype: str, name: str, file_name: str, content: bytes) -> str:
+	from frappe.utils.file_manager import save_file
+
+	for old in frappe.get_all("File", filters={"attached_to_doctype": doctype, "attached_to_name": name, "file_name": ["like", file_name.rsplit(".", 1)[0] + "%"]}, pluck="name"):
+		frappe.delete_doc("File", old, ignore_permissions=True)
+	return save_file(file_name, content, doctype, name, is_private=1).file_url
+
+
+@frappe.whitelist(methods=["POST"])
+def summary_word(name: str) -> str:
+	"""The summary as a Word file to edit; returns its URL."""
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("read")
+	from lens_builder.summary_word import summary_docx
+
+	code = frappe.db.get_value("Lens Property", doc.property, "property_code")
+	return _replace_attachment("Lens Summary", name, f"{code} Management Summary {getdate(doc.period).strftime('%B %Y')}.docx", summary_docx(name))
+
+
+def _uploaded_pdf(file_name: str) -> tuple[bytes, str]:
+	"""PDF bytes of an uploaded PDF or Word file."""
+	from lens_builder.convert import word_to_pdf
+
+	f = frappe.get_doc("File", file_name)
+	f.check_permission("read")
+	content = f.get_content()
+	content = content.encode() if isinstance(content, str) else content
+	ext = f.file_name.rsplit(".", 1)[-1].lower()
+	if ext == "pdf":
+		return content, f.file_name
+	if ext in ("docx", "doc", "odt"):
+		return word_to_pdf(content, ext), f.file_name
+	frappe.throw(_("Upload a PDF or a Word file."))
+
+
+@frappe.whitelist(methods=["POST"])
+def upload_edited_summary(name: str, file_name: str) -> dict:
+	"""Use an edited Word or PDF file as this month's summary."""
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("write")
+	pdf, source = _uploaded_pdf(file_name)
+	code = frappe.db.get_value("Lens Property", doc.property, "property_code")
+	doc.edited_file = _replace_attachment("Lens Summary", name, f"{code} Management Summary edited {getdate(doc.period).strftime('%B %Y')}.pdf", pdf)
+	doc.edited_source, doc.edited_on, doc.edited_by = source, frappe.utils.now_datetime(), frappe.session.user
+	doc.save()
+	_refresh_run(doc.property, doc.period)
+	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def clear_edited_summary(name: str) -> dict:
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("write")
+	doc.edited_file = doc.edited_source = doc.edited_on = doc.edited_by = None
+	doc.save()
+	_refresh_run(doc.property, doc.period)
+	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def replace_section(property: str, period: str, report_type: str, file_name: str) -> str:
+	"""Use your own PDF or Word file for one section of the report (also 'Additional Pages')."""
+	_can("Lens Inbound File", "create")
+	frappe.get_doc("Lens Property", property).check_permission("write")
+	from frappe.utils.file_manager import save_file
+
+	pdf, source = _uploaded_pdf(file_name)
+	from lens_builder.convert import page_count
+
+	doc = frappe.get_doc({
+		"doctype": "Lens Inbound File", "file_name": source, "file_type": source.rsplit(".", 1)[-1].lower(),
+		"property": property, "client": frappe.db.get_value("Lens Property", property, "client"), "report_type": report_type,
+		"period": _period(period), "period_source": "Chosen by user", "sender": frappe.session.user, "received_on": frappe.utils.now_datetime(),
+		"source_ref": f"manual:{file_name}", "status": "Matched", "match_note": f"Uploaded for {report_type} by {frappe.session.user}", "pages": page_count(pdf),
+	}).insert()
+	doc.source_file = frappe.db.get_value("File", file_name, "file_url")
+	doc.pdf_file = save_file(source.rsplit(".", 1)[0] + ".pdf", pdf, doc.doctype, doc.name, is_private=1).file_url if not source.lower().endswith(".pdf") else doc.source_file
+	doc.save()
+	_refresh_run(property, _period(period), create=True)
+	return doc.name

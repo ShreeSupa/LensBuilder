@@ -155,12 +155,12 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 	sections = []  # (title, pdf bytes)
 	have = {}
 	for item in run.items:
-		if (item.source_kind or "").startswith("Written"):
+		if (item.source_kind or "").startswith(("Written", "Edited")):
 			from lens_builder.summary import summary_pdf
 
-			name = frappe.db.get_value("Lens Summary", {"property": run.property, "period": run.period})
-			if name:
-				have[item.report_type] = summary_pdf(name)
+			s = frappe.db.get_value("Lens Summary", {"property": run.property, "period": run.period}, ["name", "edited_file"], as_dict=True)
+			if s:
+				have[item.report_type] = _file_bytes(s.edited_file) if s.edited_file else summary_pdf(s.name)
 			continue
 		if not item.inbound_file:
 			continue
@@ -171,11 +171,11 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 		have[item.report_type] = _file_bytes(f.pdf_file)
 	# Cover and contents (if received) first, then the package in order.
 	# A report that has not arrived gets a placeholder page, so a preview shows the full report.
-	order = ["Cover Page", "Table of Contents"] + [r["report_type"] for r in run.package()]
+	order = ["Cover Page", "Table of Contents"] + [r["report_type"] for r in run.package()] + ["Additional Pages"]
 	for title in order:
 		if title in have:
 			sections.append((title, have[title]))
-		elif title not in ("Cover Page", "Table of Contents"):
+		elif title not in ("Cover Page", "Table of Contents", "Additional Pages"):
 			sections.append((title, placeholder_pdf(title, label, prop)))
 			notes.append(f"{title}: not received yet, placeholder page added")
 

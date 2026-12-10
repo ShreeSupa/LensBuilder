@@ -13,7 +13,13 @@
           <template v-else-if="S.status === 'In review'"><Button @click="setStatus('Draft')">Send back</Button><button class="btn-lens" @click="setStatus('Approved')">Approve</button></template>
           <Button v-else @click="setStatus('Draft')">Reopen</Button>
           <Button :loading="previewing" @click="preview"><template #prefix><FeatherIcon name="eye" class="h-4 w-4" /></template>Preview PDF</Button>
+          <Dropdown :options="wordMenu"><Button><template #prefix><FeatherIcon name="file-text" class="h-4 w-4" /></template>Word<template #suffix><FeatherIcon name="chevron-down" class="h-4 w-4" /></template></Button></Dropdown>
+          <FileUploader ref="up" class="hidden" file-types=".docx,.doc,.odt,.pdf" :upload-args="{ private: true }" @success="useEdited"><template #default="{ openFileSelector }"><button ref="upBtn" class="hidden" @click="openFileSelector()" /></template></FileUploader>
         </div>
+      </div>
+      <div v-if="S.edited_file" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
+        <span>The report uses your edited file <b>{{ S.edited_source }}</b>, uploaded {{ (S.edited_on || '').slice(0, 16) }}. Changes made here are not in it.</span>
+        <span class="flex gap-2"><Button size="sm" @click="pdfUrl = S.edited_file + '?v=' + Date.now()">Preview edited file</Button><Button size="sm" @click="clearEdited">Use the summary written here</Button></span>
       </div>
       <p v-if="ro" class="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-700">{{ S.status === 'In review' ? 'Locked while in review. Send back to edit.' : 'Approved — this is what goes into the report. Reopen to edit.' }}</p>
 
@@ -69,7 +75,7 @@
 </template>
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { Button, FeatherIcon, call } from 'frappe-ui'
+import { Button, Dropdown, FeatherIcon, FileUploader, call } from 'frappe-ui'
 import Pill from './Pill.vue'
 import PdfViewer from './PdfViewer.vue'
 import { monthLabel, toast, errText } from '../store'
@@ -107,5 +113,15 @@ async function addUpdate(it) {
   it.updates.push({ update_date: dr.d.trim(), text: dr.t.trim() }); dr.t = ''
   await save(it, ['updates'])
 }
+const upBtn = ref(null)
+const wordMenu = [
+  { label: 'Download as Word', icon: 'download', onClick: downloadWord },
+  { label: 'Upload edited Word or PDF', icon: 'upload', onClick: () => upBtn.value?.click() },
+]
+async function downloadWord() {
+  try { const url = await call('lens_builder.api.summary_word', { name: S.value.name }); const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); toast('Word file downloaded') } catch (e) { toast(errText(e)) }
+}
+const useEdited = (file) => run(async () => { await call('lens_builder.api.upload_edited_summary', { name: S.value.name, file_name: file.name }); emit('changed') }, 'Edited summary will be used in the report')
+const clearEdited = () => run(async () => { await call('lens_builder.api.clear_edited_summary', { name: S.value.name }); emit('changed') }, 'Back to the summary written here')
 async function preview() { previewing.value = true; try { pdfUrl.value = (await call('lens_builder.api.summary_preview', { name: S.value.name })) + '?t=' + Date.now() } catch (e) { toast(errText(e)) } finally { previewing.value = false } }
 </script>

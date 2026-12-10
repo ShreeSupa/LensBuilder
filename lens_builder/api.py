@@ -295,7 +295,7 @@ def _emails(text: str | None) -> list[str]:
 	return [e for e in re.split(r"[,;\s]+", text or "") if e]
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET", "POST"])
 def email_draft(name: str) -> dict:
 	"""Recipients, subject and message to start the send dialog with."""
 	run = frappe.get_doc("Lens Report Run", name)
@@ -457,7 +457,7 @@ def clear_edited_summary(name: str) -> dict:
 	return doc.as_dict()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET", "POST"])
 def summary_document(name: str) -> str:
 	"""The document to edit: the saved one, or a fresh one built from the form."""
 	doc = frappe.get_doc("Lens Summary", name)

@@ -16,7 +16,7 @@
         <Button v-if="R?.status === 'Built'" @click="act('mark_sent', 'Marked sent')">Mark sent</Button>
       </div>
     </div>
-    <p v-if="R?.missing_reports" class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Waiting for: {{ R.missing_reports.split('\n').join(', ') }}. You can still build it now; missing reports are left out.</p>
+    <p v-if="R?.missing_reports" class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Waiting for: {{ R.missing_reports.split('\n').join(', ') }}. You can still build and preview it now; each missing report gets a placeholder page until it arrives.</p>
     <p v-if="!R" class="text-gray-600">Files from {{ data.client.accounting_system }} for this month are filed here automatically. You can also add a zip or individual files.</p>
     <table class="tbl w-full">
       <thead><tr><th class="w-8">#</th><th>Section</th><th>Source</th><th class="!text-right">Pages</th></tr></thead>
@@ -41,6 +41,10 @@
           <tr v-if="!data.files.length"><td colspan="5" class="py-6 text-center text-gray-500">Nothing received for this month yet.</td></tr>
         </tbody>
       </table>
+    </div>
+    <div v-if="R?.output_file" class="rounded-xl border border-gray-200 p-3">
+      <div class="mb-2 flex items-center justify-between"><b>Preview · {{ R.page_count }} pages</b><a :href="R.output_file" target="_blank" class="text-sm text-gray-600 hover:underline">Open in a new tab</a></div>
+      <iframe :key="R.output_file + (R.built_on || '')" :src="R.output_file + '#view=FitH'" class="h-[760px] w-full rounded border border-gray-200 bg-gray-50" title="Report preview" />
     </div>
     <pre v-if="R?.build_log" class="whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-sm text-gray-600">{{ R.build_log }}</pre>
   </div>

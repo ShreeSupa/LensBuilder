@@ -109,6 +109,24 @@ def toc_pdf(client, entries: list[tuple[str, int]]) -> bytes:
 	return buf.getvalue()
 
 
+def placeholder_pdf(title: str, period_label: str, prop) -> bytes:
+	"""A page standing in for a report that has not arrived yet."""
+	buf = io.BytesIO()
+	c = canvas.Canvas(buf, pagesize=letter)
+	c.setFont("Helvetica-Bold", 20)
+	c.drawCentredString(W / 2, H / 2 + 40, title)
+	c.setFont("Helvetica", 12)
+	c.setFillColor(colors.grey)
+	c.drawCentredString(W / 2, H / 2 + 12, f"{prop.property_name} · {period_label}")
+	c.setFillColor(colors.HexColor("#c2600f"))
+	c.drawCentredString(W / 2, H / 2 - 16, "Not received yet — this page is replaced when the report arrives.")
+	c.setStrokeColor(colors.HexColor("#e0e0e0"))
+	c.rect(72, H / 2 - 50, W - 144, 130)
+	c.showPage()
+	c.save()
+	return buf.getvalue()
+
+
 def _stamp(writer: PdfWriter, text_for, skip_first: int):
 	"""Add a small footer to every page after the first `skip_first`, upright on rotated pages too."""
 	for i, page in enumerate(writer.pages):
@@ -135,13 +153,14 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 	notes = []
 
 	sections = []  # (title, pdf bytes)
+	have = {}
 	for item in run.items:
 		if (item.source_kind or "").startswith("Written"):
 			from lens_builder.summary import summary_pdf
 
 			name = frappe.db.get_value("Lens Summary", {"property": run.property, "period": run.period})
 			if name:
-				sections.append((item.report_type, summary_pdf(name)))
+				have[item.report_type] = summary_pdf(name)
 			continue
 		if not item.inbound_file:
 			continue
@@ -149,7 +168,16 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 		if not f or not f.pdf_file:
 			notes.append(f"{item.report_type}: no PDF available")
 			continue
-		sections.append((item.report_type, _file_bytes(f.pdf_file)))
+		have[item.report_type] = _file_bytes(f.pdf_file)
+	# Cover and contents (if received) first, then the package in order.
+	# A report that has not arrived gets a placeholder page, so a preview shows the full report.
+	order = ["Cover Page", "Table of Contents"] + [r["report_type"] for r in run.package()]
+	for title in order:
+		if title in have:
+			sections.append((title, have[title]))
+		elif title not in ("Cover Page", "Table of Contents"):
+			sections.append((title, placeholder_pdf(title, label, prop)))
+			notes.append(f"{title}: not received yet, placeholder page added")
 
 	drop = {"Cover Page"} if client.generate_cover else set()
 	if client.generate_toc:

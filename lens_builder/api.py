@@ -379,6 +379,29 @@ def reprocess_emails(days: int = 30) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
+def reconvert_files(days: int = 60) -> dict:
+	"""Convert received Excel and CSV files to PDF again, e.g. after the layout improved."""
+	_can("Lens Inbound File", "write")
+	from frappe.utils.file_manager import save_file
+
+	from lens_builder.convert import page_count, to_pdf
+	from lens_builder.merge import _file_bytes
+
+	since = frappe.utils.add_days(frappe.utils.now_datetime(), -int(days))
+	done, touched = 0, set()
+	for r in frappe.get_all("Lens Inbound File", filters={"creation": [">=", since], "file_type": ["in", ["xlsx", "xls", "csv"]], "source_file": ["is", "set"]}, fields=["name", "file_name", "file_type", "source_file", "property", "period"]):
+		pdf = to_pdf(_file_bytes(r.source_file), r.file_type, r.file_name)
+		url = save_file(r.file_name.rsplit(".", 1)[0] + ".pdf", pdf, "Lens Inbound File", r.name, is_private=1).file_url
+		frappe.db.set_value("Lens Inbound File", r.name, {"pdf_file": url, "pages": page_count(pdf)})
+		touched.add((r.property, r.period))
+		done += 1
+	for prop, period in touched:
+		if prop and period:
+			_refresh_run(prop, period)
+	return {"files": done, "reports": len(touched)}
+
+
+@frappe.whitelist(methods=["POST"])
 def ensure_run(property: str, period: str) -> str:
 	_can("Lens Report Run", "create")
 	from lens_builder.tasks import get_or_create_run

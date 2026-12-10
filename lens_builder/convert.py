@@ -75,6 +75,12 @@ def _fmt(value, number_format: str = "") -> str:
 			return f"({text})" if value < 0 else text
 		if "%" in (number_format or ""):
 			return f"{value * 100:.2f}%"
+		fmt = number_format or ""
+		if "0.00" in fmt:
+			text = f"{abs(value):,.2f}" if "," in fmt else f"{abs(value):.2f}"
+			return f"({text})" if value < 0 and "(" in fmt else ("-" + text if value < 0 else text)
+		if "#,##0" in fmt:
+			return f"{value:,.0f}"
 		if isinstance(value, float) and not value.is_integer():
 			return f"{value:,.2f}"
 		return str(int(value)) if abs(value) < 10000 else f"{value:,.0f}"
@@ -126,11 +132,14 @@ def sheets_to_pdf(sheets: list[tuple[str, list[list[str]]]], title: str) -> byte
 	laid = [x for x in (_layout(rows, name) for name, rows in sheets) if x]
 	if not laid:
 		raise ConversionError("The file has no data")
-	if max(len(t[0]) for _, _, t in laid) > 9:
+	portrait_w, land_w = letter[0] - 72, landscape(letter)[0] - 72
+	plans = [_plan(table) for _, _, table in laid]
+	need = max(p["natural"] for p in plans)
+	if need > portrait_w or max(p["minimum"] for p in plans) > portrait_w:
 		orient = landscape(letter)
-	doc = SimpleDocTemplate(buf, pagesize=orient, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=44, title=title)
 	usable = orient[0] - 72
-	for n, (titles, meta, table) in enumerate(laid):
+	doc = SimpleDocTemplate(buf, pagesize=orient, leftMargin=36, rightMargin=36, topMargin=36, bottomMargin=44, title=title)
+	for n, ((titles, meta, table), plan) in enumerate(zip(laid, plans)):
 		if n:
 			story.append(Spacer(1, 18))
 		for i, t in enumerate(titles):
@@ -138,26 +147,7 @@ def sheets_to_pdf(sheets: list[tuple[str, list[list[str]]]], title: str) -> byte
 		for m in meta:
 			story.append(Paragraph(_esc(m), META))
 		story.append(Spacer(1, 8))
-		head, body = table[0], table[1:]
-		numeric = []
-		for c in range(len(head)):
-			vals = [r[c] for r in body if r[c]]
-			numeric.append(bool(vals) and sum(1 for v in vals if NUM_RE.match(v.replace(" ", ""))) / len(vals) >= 0.6)
-		lens = [max([len(head[c])] + [len(r[c]) for r in body[:300]]) for c in range(len(head))]
-		weights = [min(max(l, 6), 45) for l in lens]
-		widths = [usable * w / sum(weights) for w in weights]
-		data = [[Paragraph(_esc(h), HEAD_R if numeric[i] else HEAD) for i, h in enumerate(head)]]
-		bold_rows = []
-		for ri, r in enumerate(body, start=1):
-			if any(TOTAL_RE.match(v) for v in r):
-				bold_rows.append(ri)
-			data.append([Paragraph(_esc(v), CELL_R if numeric[i] else CELL) for i, v in enumerate(r)])
-		t = LongTable(data, colWidths=widths, repeatRows=1)
-		style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.black),
-			("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]
-		style += [("LINEABOVE", (0, r), (-1, r), 0.4, colors.grey) for r in bold_rows]
-		t.setStyle(TableStyle(style))
-		story.append(t)
+		story.append(_table(table, plan, usable))
 
 	def footer(canvas, d):
 		canvas.saveState()
@@ -169,6 +159,85 @@ def sheets_to_pdf(sheets: list[tuple[str, list[list[str]]]], title: str) -> byte
 
 	doc.build(story, onFirstPage=footer, onLaterPages=footer)
 	return buf.getvalue()
+
+
+PAD = 3  # left and right cell padding, in points
+
+
+def _words_width(text: str, font: str, size: float) -> float:
+	from reportlab.pdfbase.pdfmetrics import stringWidth
+
+	return max((stringWidth(w, font, size) for w in text.split()), default=0)
+
+
+def _is_group_row(row: list[str]) -> bool:
+	"""A heading or subtotal line: a label in the first cell and little else (spans the empty cells after it)."""
+	return bool(row and row[0]) and (len(row) < 2 or not row[1])
+
+
+def _plan(table: list[list[str]], size: float = 7.5) -> dict:
+	"""Measure each column: the narrowest it can be without breaking a word, and its natural width."""
+	from reportlab.pdfbase.pdfmetrics import stringWidth
+
+	head, body = table[0], table[1:]
+	sample = [r for r in body[:400] if not _is_group_row(r)] or body[:400]
+	numeric, minimum, natural = [], [], []
+	for c in range(len(head)):
+		vals = [r[c] for r in sample if c < len(r) and r[c]]
+		is_num = bool(vals) and sum(1 for v in vals if NUM_RE.match(v.replace(" ", "")) or DATE_RE.match(v) or re.match(r"^\d{1,2}/\d{4}$", v) or re.match(r"^\d{1,2}/\d{1,2}/\d{2,4} \d{1,2}:\d{2}$", v)) / len(vals) >= 0.6
+		numeric.append(is_num)
+		cell_full = max((stringWidth(v, "Helvetica", size) for v in vals), default=0)
+		cell_word = max((_words_width(v, "Helvetica", size) for v in vals), default=0)
+		head_word = _words_width(head[c], "Helvetica-Bold", size)
+		head_full = stringWidth(head[c], "Helvetica-Bold", size)
+		lo = max(head_word, cell_full if is_num else min(cell_word, 160)) + 2 * PAD + 1
+		hi = max(lo, min(max(cell_full, head_full), 260) + 2 * PAD + 1)
+		minimum.append(lo)
+		natural.append(hi)
+	return {"numeric": numeric, "min": minimum, "nat": natural, "minimum": sum(minimum), "natural": sum(natural), "size": size}
+
+
+def _fit(plan: dict, usable: float) -> list[float]:
+	"""Column widths that fill the page: everyone gets their minimum, then room to grow toward natural."""
+	lo, hi = plan["min"], plan["nat"]
+	if sum(lo) >= usable:
+		return [w * usable / sum(lo) for w in lo]
+	spare, grow = usable - sum(lo), [h - l for l, h in zip(lo, hi)]
+	if sum(grow) >= spare:
+		return [l + spare * g / sum(grow) for l, g in zip(lo, grow)] if sum(grow) else lo
+	extra = (spare - sum(grow)) / len(lo)
+	return [h + extra for h in hi]
+
+
+def _table(table: list[list[str]], plan: dict, usable: float):
+	size = plan["size"]
+	while plan["minimum"] > usable and size > 6:
+		size -= 0.5
+		plan = _plan(table, size)
+	cell = ParagraphStyle("c", parent=CELL, fontSize=size, leading=size + 1.5)
+	cell_r = ParagraphStyle("cr", parent=cell, alignment=2)
+	head_s = ParagraphStyle("h", parent=cell, fontName="Helvetica-Bold")
+	head_r = ParagraphStyle("hr", parent=head_s, alignment=2)
+	widths, numeric = _fit(plan, usable), plan["numeric"]
+	head, body = table[0], table[1:]
+	data = [[Paragraph(_esc(h), head_r if numeric[i] else head_s) for i, h in enumerate(head)]]
+	style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, colors.black),
+		("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+		("LEFTPADDING", (0, 0), (-1, -1), PAD), ("RIGHTPADDING", (0, 0), (-1, -1), PAD)]
+	for ri, r in enumerate(body, start=1):
+		data.append([Paragraph(_esc(v), cell_r if numeric[i] else cell) for i, v in enumerate(r)])
+		if any(TOTAL_RE.match(v) for v in r):
+			style.append(("LINEABOVE", (0, ri), (-1, ri), 0.4, colors.grey))
+		if r and r[0]:
+			# Let a heading or total label run across the empty cells beside it.
+			end = next((i for i in range(1, len(r)) if r[i]), len(r)) - 1
+			if end > 0:
+				style.append(("SPAN", (0, ri), (end, ri)))
+			if TOTAL_RE.match(r[0]) or re.match(r"^total\b", r[0], re.I) or end == len(r) - 1:
+				data[ri][0] = Paragraph("<b>%s</b>" % _esc(r[0]), cell) if TOTAL_RE.match(r[0]) or r[0].lower().startswith("total") else data[ri][0]
+	t = LongTable(data, colWidths=widths, repeatRows=1)
+	t.setStyle(TableStyle(style))
+	return t
 
 
 def _esc(s: str) -> str:

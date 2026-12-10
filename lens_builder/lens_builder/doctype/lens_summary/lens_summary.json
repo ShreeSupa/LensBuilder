@@ -15,7 +15,11 @@
   "edited_file",
   "edited_source",
   "edited_on",
-  "edited_by"
+  "edited_by",
+  "sb_doc",
+  "document_html",
+  "document_on",
+  "document_by"
  ],
  "fields": [
   {
@@ -92,11 +96,35 @@
    "options": "User",
    "label": "Uploaded by",
    "read_only": 1
+  },
+  {
+   "fieldname": "sb_doc",
+   "fieldtype": "Section Break",
+   "label": "Document"
+  },
+  {
+   "fieldname": "document_html",
+   "fieldtype": "Text Editor",
+   "label": "Document",
+   "description": "When set, the report uses this document instead of the form."
+  },
+  {
+   "fieldname": "document_on",
+   "fieldtype": "Datetime",
+   "label": "Document saved on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "document_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Document saved by",
+   "read_only": 1
   }
  ],
  "istable": 0,
  "links": [],
- "modified": "2026-12-10 11:20:00.000000",
+ "modified": "2026-12-10 13:30:00.000000",
  "modified_by": "Administrator",
  "module": "Lens Builder",
  "name": "Lens Summary",

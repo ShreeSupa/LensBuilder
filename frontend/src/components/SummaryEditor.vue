@@ -23,6 +23,12 @@
       </div>
       <p v-if="ro" class="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-700">{{ S.status === 'In review' ? 'Locked while in review. Send back to edit.' : 'Approved — this is what goes into the report. Reopen to edit.' }}</p>
 
+      <div class="mt-4 inline-flex rounded-lg bg-gray-100 p-0.5 text-sm" role="tablist">
+        <button v-for="m in modes" :key="m.key" role="tab" :aria-selected="mode === m.key" class="flex items-center gap-1.5 rounded-md px-3 py-1.5" :class="mode === m.key ? 'bg-white font-medium shadow-sm' : 'text-gray-600 hover:text-gray-900'" @click="mode = m.key"><FeatherIcon :name="m.icon" class="h-3.5 w-3.5" />{{ m.label }}</button>
+      </div>
+      <SummaryDocument v-if="mode === 'doc'" ref="docRef" :key="S.name" class="mt-3" :summary="S" :readonly="ro" @changed="emit('changed')" />
+      <template v-else>
+      <p v-if="S.document_on" class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">The report uses the edited document, so changes here are not in it. Open the Document tab and choose “Start again from the form” to use them.</p>
       <section class="mt-4 border-t border-gray-200 py-4">
         <h3 class="mb-2 text-base font-semibold">Property description</h3>
         <div class="grid max-w-2xl grid-cols-[7rem_1fr] items-center gap-2">
@@ -69,6 +75,7 @@
         </section>
       </template>
       <section class="border-t border-gray-200 py-4 text-sm text-gray-600">{{ C.policies_label }} ({{ data.property.policies.length }}) and {{ C.occupants_label }} ({{ data.property.occupants.length }}) print from the <b>Insurance &amp; schedule</b> tab.</section>
+      </template>
       <PdfViewer v-if="pdfUrl" :src="pdfUrl" title="Summary preview" class="mt-2" />
     </template>
   </div>
@@ -78,6 +85,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { Button, Dropdown, FeatherIcon, FileUploader, call } from 'frappe-ui'
 import Pill from './Pill.vue'
 import PdfViewer from './PdfViewer.vue'
+import SummaryDocument from './SummaryDocument.vue'
 import { monthLabel, toast, errText } from '../store'
 const props = defineProps({ data: Object })
 const emit = defineEmits(['changed'])
@@ -86,6 +94,8 @@ function fitEl(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight
 const C = computed(() => props.data.client)
 const S = computed(() => props.data.summary)
 const ro = computed(() => S.value && S.value.status !== 'Draft')
+const modes = [{ key: 'form', label: 'Form', icon: 'list' }, { key: 'doc', label: 'Document', icon: 'file-text' }]
+const mode = ref(props.data.summary?.document_on ? 'doc' : 'form'), docRef = ref(null)
 const items = ref([]), drafts = reactive({}), desc = reactive({}), busy = ref(false), previewing = ref(false), pdfUrl = ref('')
 const today = () => { const d = new Date(); return `${d.getMonth() + 1}.${d.getDate()}.${String(d.getFullYear()).slice(2)}` }
 watch(() => props.data, (d) => {
@@ -123,5 +133,5 @@ async function downloadWord() {
 }
 const useEdited = (file) => run(async () => { await call('lens_builder.api.upload_edited_summary', { name: S.value.name, file_name: file.name }); emit('changed') }, 'Edited summary will be used in the report')
 const clearEdited = () => run(async () => { await call('lens_builder.api.clear_edited_summary', { name: S.value.name }); emit('changed') }, 'Back to the summary written here')
-async function preview() { previewing.value = true; try { pdfUrl.value = (await call('lens_builder.api.summary_preview', { name: S.value.name })) + '?t=' + Date.now() } catch (e) { toast(errText(e)) } finally { previewing.value = false } }
+async function preview() { previewing.value = true; try { await docRef.value?.flush(); pdfUrl.value = (await call('lens_builder.api.summary_preview', { name: S.value.name })) + '?t=' + Date.now() } catch (e) { toast(errText(e)) } finally { previewing.value = false } }
 </script>

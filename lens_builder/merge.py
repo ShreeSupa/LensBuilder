@@ -156,11 +156,11 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 	have = {}
 	for item in run.items:
 		if (item.source_kind or "").startswith(("Written", "Edited")):
-			from lens_builder.summary import summary_pdf
+			from lens_builder.summary import summary_bytes
 
-			s = frappe.db.get_value("Lens Summary", {"property": run.property, "period": run.period}, ["name", "edited_file"], as_dict=True)
+			s = frappe.db.get_value("Lens Summary", {"property": run.property, "period": run.period})
 			if s:
-				have[item.report_type] = _file_bytes(s.edited_file) if s.edited_file else summary_pdf(s.name)
+				have[item.report_type] = summary_bytes(s)
 			continue
 		if not item.inbound_file:
 			continue

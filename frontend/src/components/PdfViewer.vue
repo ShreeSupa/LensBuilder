@@ -28,9 +28,10 @@
 <script setup>
 import { onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import * as pdfjs from 'pdfjs-dist/build/pdf.min.mjs'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+// Bundled as text and started from a Blob, so it works whatever MIME type the server gives .mjs files.
+import workerSource from 'pdfjs-dist/build/pdf.worker.min.mjs?raw'
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+pdfjs.GlobalWorkerOptions.workerPort ||= new Worker(URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })), { type: 'module' })
 
 const props = defineProps({ src: String, title: { type: String, default: 'Preview' }, height: { type: String, default: '780px' } })
 const pages = ref(0), current = ref(1), zoom = ref(1), loading = ref(false), error = ref('')

@@ -17,7 +17,11 @@
   "items",
   "missing_reports",
   "sb_log",
-  "build_log"
+  "build_log",
+  "sb_sent",
+  "sent_to",
+  "sent_on",
+  "sent_by"
  ],
  "fields": [
   {
@@ -103,12 +107,36 @@
    "fieldtype": "Long Text",
    "label": "Build Log",
    "read_only": 1
+  },
+  {
+   "fieldname": "sb_sent",
+   "fieldtype": "Section Break",
+   "label": "Sent"
+  },
+  {
+   "fieldname": "sent_to",
+   "fieldtype": "Small Text",
+   "label": "Sent to",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sent_on",
+   "fieldtype": "Datetime",
+   "label": "Sent on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sent_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Sent by",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "istable": 0,
  "links": [],
- "modified": "2026-12-10 10:00:00.000000",
+ "modified": "2026-12-10 13:40:00.000000",
  "modified_by": "Administrator",
  "module": "Lens Builder",
  "name": "Lens Report Run",

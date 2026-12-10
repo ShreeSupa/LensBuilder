@@ -18,7 +18,9 @@ declare module 'vue' {
     ReportTab: typeof import('./src/components/ReportTab.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SendEmailDialog: typeof import('./src/components/SendEmailDialog.vue')['default']
     Sidebar: typeof import('./src/components/Sidebar.vue')['default']
+    SummaryDocument: typeof import('./src/components/SummaryDocument.vue')['default']
     SummaryEditor: typeof import('./src/components/SummaryEditor.vue')['default']
   }
 }

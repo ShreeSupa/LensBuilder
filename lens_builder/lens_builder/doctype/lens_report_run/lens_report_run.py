@@ -34,12 +34,12 @@ class LensReportRun(Document):
 		missing = []
 		wanted = [{"report_type": "Cover Page", "required": 0}, {"report_type": "Table of Contents", "required": 0}] + self.package()
 		wanted.append({"report_type": "Additional Pages", "required": 0})
-		summary = frappe.db.get_value("Lens Summary", {"property": self.property, "period": self.period}, ["name", "status", "edited_file"], as_dict=True)
+		summary = frappe.db.get_value("Lens Summary", {"property": self.property, "period": self.period}, ["name", "status", "edited_file", "document_html"], as_dict=True)
 		for row in wanted:
 			f = newest.get(row["report_type"])
 			if row["report_type"] == "Management Summary" and summary:
 				# A summary written in Lens Builder takes the place of a received file.
-				kind = "Edited in Word" if summary.edited_file else "Written"
+				kind = "Edited in Word" if summary.edited_file else "Edited in app" if (summary.document_html or "").strip() else "Written"
 				self.append("items", {"report_type": "Management Summary", "source_kind": f"{kind} ({summary.status})"})
 				if summary.status != "Approved" and row["required"]:
 					missing.append("Management Summary (not approved yet)")

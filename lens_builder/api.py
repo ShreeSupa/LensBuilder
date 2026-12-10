@@ -125,7 +125,7 @@ def property_detail(name: str, period: str | None = None) -> dict:
 		"summary": summary,
 		"items": items,
 		"runs": frappe.get_list("Lens Report Run", filters={"property": name}, fields=["name", "period", "status", "page_count", "output_file", "missing_reports", "built_on"], order_by="period desc", limit_page_length=12),
-		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log"], as_dict=True),
+		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log", "sent_to", "sent_on"], as_dict=True),
 		"run_items": frappe.get_all("Lens Run Item", filters={"parenttype": "Lens Report Run", "parent": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}) or ""}, fields=["report_type", "inbound_file", "source_kind", "pages"], order_by="idx asc"),
 		"files": frappe.get_list("Lens Inbound File", filters={"property": name, "period": p}, fields=["name", "file_name", "file_type", "report_type", "status", "pages", "received_on", "sender", "pdf_file"], order_by="received_on desc"),
 	}
@@ -250,13 +250,15 @@ def summary_preview(name: str) -> str:
 	doc.check_permission("read")
 	from frappe.utils.file_manager import save_file
 
-	from lens_builder.summary import summary_pdf
+	from lens_builder.summary import document_pdf, summary_pdf
 
 	code = frappe.db.get_value("Lens Property", doc.property, "property_code")
-	fname = f"{code} Management Summary {getdate(doc.period).strftime('%B %Y')}.pdf"
-	for old in frappe.get_all("File", filters={"attached_to_doctype": "Lens Summary", "attached_to_name": name}, pluck="name"):
-		frappe.delete_doc("File", old, ignore_permissions=True)
-	return save_file(fname, summary_pdf(name), "Lens Summary", name, is_private=1).file_url
+	fname = f"{code} Management Summary preview {getdate(doc.period).strftime('%B %Y')}.pdf"
+	old = frappe.get_all("File", filters={"attached_to_doctype": "Lens Summary", "attached_to_name": name, "file_name": ["like", f"{code} Management Summary preview%"]}, pluck="name")
+	for f in old:
+		frappe.delete_doc("File", f, ignore_permissions=True)
+	pdf = document_pdf(name) if (doc.document_html or "").strip() else summary_pdf(name)
+	return save_file(fname, pdf, "Lens Summary", name, is_private=1).file_url
 
 
 @frappe.whitelist(methods=["POST"])
@@ -285,6 +287,60 @@ def run_action(name: str, action: str):
 	else:
 		getattr(doc, action)()
 	return frappe.db.get_value("Lens Report Run", name, ["name", "status", "page_count", "output_file", "missing_reports"], as_dict=True)
+
+
+def _emails(text: str | None) -> list[str]:
+	import re
+
+	return [e for e in re.split(r"[,;\s]+", text or "") if e]
+
+
+@frappe.whitelist(methods=["GET"])
+def email_draft(name: str) -> dict:
+	"""Recipients, subject and message to start the send dialog with."""
+	run = frappe.get_doc("Lens Report Run", name)
+	run.check_permission("read")
+	prop = frappe.get_doc("Lens Property", run.property)
+	client = frappe.get_doc("Lens Client", prop.client)
+	label = getdate(run.period).strftime("%B %Y")
+	title = client.cover_title or "Management Report"
+	return {
+		"to": ", ".join(_emails(prop.send_to)),
+		"cc": ", ".join(_emails(prop.cc)),
+		"subject": f"{prop.property_name} – {title} – {label}",
+		"message": f"Hello,\n\nPlease find attached the {title.lower()} for {prop.property_name} for {label}.\n\nKind regards,\n{client.client_name}",
+		"attachment": (run.output_file or "").rsplit("/", 1)[-1],
+		"pages": run.page_count,
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def email_report(name: str, to: str, subject: str, message: str, cc: str | None = None) -> dict:
+	"""Email the built report PDF and mark the month as sent."""
+	from frappe.utils import validate_email_address
+
+	from lens_builder.merge import _file_bytes
+
+	run = frappe.get_doc("Lens Report Run", name)
+	run.check_permission("write")
+	if run.status not in ("Built", "Sent") or not run.output_file:
+		frappe.throw(_("Build the report before sending it."))
+	recipients, copies = _emails(to), _emails(cc)
+	if not recipients:
+		frappe.throw(_("Add at least one recipient."))
+	for e in recipients + copies:
+		if not validate_email_address(e):
+			frappe.throw(_("{0} is not a valid email address.").format(e))
+	frappe.sendmail(
+		recipients=recipients, cc=copies, subject=subject,
+		message=frappe.utils.escape_html(message).replace("\n", "<br>"),
+		attachments=[{"fname": run.output_file.rsplit("/", 1)[-1], "fcontent": _file_bytes(run.output_file)}],
+		reference_doctype="Lens Report Run", reference_name=run.name, now=True,
+	)
+	run.sent_to = ", ".join(recipients + copies)
+	run.sent_on, run.sent_by, run.status = frappe.utils.now_datetime(), frappe.session.user, "Sent"
+	run.save()
+	return frappe.db.get_value("Lens Report Run", name, ["name", "status", "sent_to", "sent_on"], as_dict=True)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -396,6 +452,41 @@ def clear_edited_summary(name: str) -> dict:
 	doc = frappe.get_doc("Lens Summary", name)
 	doc.check_permission("write")
 	doc.edited_file = doc.edited_source = doc.edited_on = doc.edited_by = None
+	doc.save()
+	_refresh_run(doc.property, doc.period)
+	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["GET"])
+def summary_document(name: str) -> str:
+	"""The document to edit: the saved one, or a fresh one built from the form."""
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("read")
+	from lens_builder.summary import summary_html
+
+	return doc.document_html if (doc.document_html or "").strip() else summary_html(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def save_summary_document(name: str, html: str) -> dict:
+	"""Save the document edited in the app; the report uses it from now on."""
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("write")
+	if doc.status != "Draft":
+		frappe.throw(_("Reopen the summary to edit it."))
+	doc.document_html = html
+	doc.document_on, doc.document_by = frappe.utils.now_datetime(), frappe.session.user
+	doc.save()
+	_refresh_run(doc.property, doc.period)
+	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def clear_summary_document(name: str) -> dict:
+	"""Stop using the document; the report goes back to the form."""
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("write")
+	doc.document_html = doc.document_on = doc.document_by = None
 	doc.save()
 	_refresh_run(doc.property, doc.period)
 	return doc.as_dict()

@@ -16,3 +16,7 @@ doc_events = {
 scheduler_events = {
 	"cron": {"*/5 * * * *": ["lens_builder.tasks.run_pipeline"]},
 }
+
+# The Lens Builder front end (Vue, built into public/frontend) lives at /lens.
+website_route_rules = [{"from_route": "/lens/<path:app_path>", "to_route": "lens"}]
+add_to_apps_screen = [{"name": "lens_builder", "logo": "/assets/lens_builder/lens-logo.svg", "title": "Lens Builder", "route": "/lens"}]

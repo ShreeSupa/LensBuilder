@@ -16,6 +16,9 @@ PACKAGE = ["Management Summary", "Cash Flow", "Budget Comparison", "Balance Shee
 
 class TestLensPipeline(IntegrationTestCase):
 	def setUp(self):
+		# Start each test from an empty month for this property (rolled back afterwards).
+		for dt in ("Lens Report Run", "Lens Inbound File", "Lens Summary", "Lens Summary Item"):
+			frappe.db.delete(dt)
 		ensure_report_types(["Cover Page", "Table of Contents", *PACKAGE])
 		if not frappe.db.exists("Lens Client", "Test Commercial"):
 			frappe.get_doc({"doctype": "Lens Client", "client_name": "Test Commercial", "sender_emails": "cdr@yardi.com"}).insert()
@@ -75,3 +78,24 @@ class TestLensPipeline(IntegrationTestCase):
 		before = frappe.db.count("Lens Inbound File", {"communication": comm})
 		process_communication(comm)
 		self.assertEqual(before, frappe.db.count("Lens Inbound File", {"communication": comm}))
+
+	def test_written_summary_replaces_file_and_approval_builds(self):
+		from lens_builder.api import set_summary
+		from lens_builder.summary import start
+
+		simulate_yardi_email(ZIP)
+		simulate_yardi_email(CSV, subject="Deposit Register October 2026")
+		prop = frappe.db.get_value("Lens Inbound File", {"file_name": ["like", "Cash_Flow%"]}, "property")
+		name = start(prop, "2026-10-01")
+		frappe.get_doc({"doctype": "Lens Summary Item", "property": prop, "section": "project", "title": "Exterior lighting",
+			"updates": [{"update_date": "10.29.26", "text": "Two quotes received."}]}).insert()
+		tasks.assemble_runs()
+		run = frappe.get_doc("Lens Report Run", {"property": prop, "period": "2026-10-01"})
+		self.assertEqual(run.status, "Collecting")
+		self.assertIn("not approved", run.missing_reports)
+
+		set_summary(name, {"status": "Approved"})
+		run.reload()
+		self.assertEqual(run.status, "Built", run.build_log)
+		kinds = {i.report_type: i.source_kind for i in run.items}
+		self.assertEqual(kinds["Management Summary"], "Written (Approved)")

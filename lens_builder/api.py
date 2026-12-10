@@ -1,9 +1,25 @@
+"""Endpoints for the Lens Builder front end (/lens). Every call checks the user's DocType permissions."""
+
+from collections import Counter
+
 import frappe
+from frappe import _
+from frappe.utils import add_days, get_first_day, getdate, nowdate
+
+PROPERTY_FIELDS = {"property_name", "legal_name", "cover_entity", "address", "send_to", "cc", "run_day", "delivery", "send_as_excel", "active"}
+
+
+def _period(period: str | None):
+	return get_first_day(getdate(period)) if period else get_first_day(add_days(get_first_day(nowdate()), -1))
+
+
+def _can(doctype: str, ptype: str = "read", doc=None):
+	frappe.has_permission(doctype, ptype, doc, throw=True)
 
 
 @frappe.whitelist(methods=["POST"])
 def run_pipeline_now() -> dict:
-	"""Run the intake and build pipeline immediately (Lens Manager or System Manager)."""
+	"""Run intake and report building immediately."""
 	frappe.only_for(["Lens Manager", "System Manager"])
 	from lens_builder import tasks
 
@@ -11,3 +27,312 @@ def run_pipeline_now() -> dict:
 	tasks.retry_unmatched()
 	runs = tasks.assemble_runs()
 	return {"emails_processed": emails, "runs_updated": len(runs)}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def boot() -> dict:
+	_can("Lens Client")
+	clients = frappe.get_list("Lens Client", fields=["name", "client_name", "short_code", "accounting_system", "enabled"], order_by="client_name asc")
+	return {
+		"clients": clients,
+		"user": frappe.session.user,
+		"full_name": frappe.utils.get_fullname(frappe.session.user),
+		"is_manager": bool({"Lens Manager", "System Manager"} & set(frappe.get_roles())),
+	}
+
+
+def _run_status(props: list[str], period) -> dict:
+	rows = frappe.get_list("Lens Report Run", filters={"property": ["in", props or [""]], "period": period}, fields=["name", "property", "status", "missing_reports", "page_count", "output_file"])
+	return {r.property: r for r in rows}
+
+
+def _summary_status(props: list[str], period) -> dict:
+	rows = frappe.get_list("Lens Summary", filters={"property": ["in", props or [""]], "period": period}, fields=["name", "property", "status"])
+	return {r.property: r for r in rows}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def properties(client: str, period: str | None = None) -> list[dict]:
+	_can("Lens Property")
+	p = _period(period)
+	props = frappe.get_list("Lens Property", filters={"client": client}, fields=["name", "property_code", "property_name", "run_day", "active"], order_by="property_name asc", limit_page_length=0)
+	names = [x.name for x in props]
+	pkg = {}
+	for r in frappe.get_all("Lens Package Item", filters={"parent": ["in", names or [""]], "parenttype": "Lens Property"}, fields=["parent", "report_type"], order_by="idx asc"):
+		pkg.setdefault(r.parent, []).append(r.report_type)
+	runs, sums = _run_status(names, p), _summary_status(names, p)
+	for x in props:
+		x.package = pkg.get(x.name, [])
+		r = runs.get(x.name)
+		x.run = {"name": r.name, "status": r.status, "missing": r.missing_reports} if r else None
+		s = sums.get(x.name)
+		x.summary = {"name": s.name, "status": s.status} if s else None
+	return props
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def dashboard(client: str, period: str | None = None) -> dict:
+	props = properties(client, period)
+	p = _period(period)
+	status = Counter((x.run or {}).get("status") or "Not started" for x in props)
+	sums = Counter((x.summary or {}).get("status") or "None" for x in props)
+	mix = Counter(r for x in props for r in x.package)
+	due = sorted([x for x in props if (x.run or {}).get("status") != "Sent"], key=lambda x: (x.run_day or 99, x.property_name))[:8]
+	unmatched = frappe.db.count("Lens Inbound File", {"status": ["in", ["Unmatched", "Error"]], "client": ["in", [client, ""]]}) if frappe.has_permission("Lens Inbound File") else 0
+	received = frappe.db.count("Lens Inbound File", {"client": client, "period": p}) if frappe.has_permission("Lens Inbound File") else 0
+	flags = frappe.get_list("Lens Report Type", filters={"notes": ["is", "set"]}, fields=["name", "notes"], limit_page_length=8)
+	return {
+		"period": str(p),
+		"properties": len(props),
+		"reports_per_month": sum(len(x.package) for x in props),
+		"status": status,
+		"summaries": sums,
+		"mix": mix.most_common(9),
+		"due": due,
+		"unmatched": unmatched,
+		"files_this_period": received,
+		"flags": flags,
+	}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def property_detail(name: str, period: str | None = None) -> dict:
+	prop = frappe.get_doc("Lens Property", name)
+	prop.check_permission("read")
+	p = _period(period)
+	client = frappe.get_doc("Lens Client", prop.client)
+	from lens_builder.summary import sections
+
+	summary = frappe.db.get_value("Lens Summary", {"property": name, "period": p}, "*", as_dict=True)
+	items = frappe.get_list("Lens Summary Item", filters={"property": name}, fields=["name", "section", "title", "state", "closed_period", "description", "creation"], order_by="creation asc")
+	updates = {}
+	for u in frappe.get_all("Lens Summary Update", filters={"parent": ["in", [i.name for i in items] or [""]], "parenttype": "Lens Summary Item"}, fields=["parent", "name", "update_date", "text", "idx"], order_by="idx asc"):
+		updates.setdefault(u.parent, []).append(u)
+	for i in items:
+		i.updates = updates.get(i.name, [])
+	last = frappe.get_all("Lens Summary", filters={"property": name, "period": ["<", p]}, fields=["period"], order_by="period desc", limit=1)
+	return {
+		"property": prop.as_dict(),
+		"client": {
+			"name": client.name, "accounting_system": client.accounting_system, "summary_title": client.summary_title,
+			"group_heading": client.group_heading, "sections": sections(client), "policies_label": client.policies_label,
+			"occupants_label": client.occupants_label, "unit_label": client.unit_label, "tenant_label": client.tenant_label,
+			"statuses": [s.strip() for s in (client.compliance_statuses or "").splitlines() if s.strip()],
+			"expiry_warn_days": client.expiry_warn_days or 60,
+		},
+		"period": str(p),
+		"previous_period": str(last[0].period) if last else None,
+		"summary": summary,
+		"items": items,
+		"runs": frappe.get_list("Lens Report Run", filters={"property": name}, fields=["name", "period", "status", "page_count", "output_file", "missing_reports", "built_on"], order_by="period desc", limit_page_length=12),
+		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log"], as_dict=True),
+		"run_items": frappe.get_all("Lens Run Item", filters={"parenttype": "Lens Report Run", "parent": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}) or ""}, fields=["report_type", "inbound_file", "source_kind", "pages"], order_by="idx asc"),
+		"files": frappe.get_list("Lens Inbound File", filters={"property": name, "period": p}, fields=["name", "file_name", "file_type", "report_type", "status", "pages", "received_on", "sender", "pdf_file"], order_by="received_on desc"),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_property(name: str, values: dict) -> dict:
+	doc = frappe.get_doc("Lens Property", name)
+	doc.check_permission("write")
+	for k, v in (values or {}).items():
+		if k in PROPERTY_FIELDS:
+			doc.set(k, v)
+		elif k == "package":
+			doc.set("package", [{"report_type": r.get("report_type"), "required": r.get("required", 1)} for r in v])
+		elif k == "policies":
+			doc.set("policies", [{f: r.get(f) for f in ("coverage", "carrier", "expires", "note")} for r in v])
+		elif k == "occupants":
+			doc.set("occupants", [{f: r.get(f) for f in ("unit", "tenant", "status")} for r in v])
+	doc.save()
+	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def create_property(client: str, property_code: str, property_name: str, reports: list | None = None) -> str:
+	_can("Lens Property", "create")
+	from lens_builder.setup import ensure_report_types
+
+	reports = [r for r in (reports or []) if r]
+	ensure_report_types(reports)
+	doc = frappe.get_doc({"doctype": "Lens Property", "client": client, "property_code": property_code.strip(), "property_name": property_name.strip(),
+		"package": [{"report_type": r, "required": 1} for r in reports]}).insert()
+	return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+def start_summary(property: str, period: str) -> str:
+	_can("Lens Summary", "create")
+	from lens_builder.summary import start
+
+	return start(property, period)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_summary(name: str, values: dict) -> dict:
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("write")
+	status = (values or {}).get("status")
+	if status and status not in ("Draft", "In review", "Approved"):
+		frappe.throw(_("Unknown status"))
+	if doc.status != "Draft" and set(values) - {"status"}:
+		frappe.throw(_("Send the summary back to Draft before editing it."))
+	for k in ("report_title", "address", "occupancy", "status"):
+		if k in values:
+			doc.set(k, values[k])
+	doc.save()
+	if status:
+		_refresh_run(doc.property, doc.period)
+	return doc.as_dict()
+
+
+def _refresh_run(prop: str, period):
+	"""Bring the month's report run up to date; build it if it is now complete and the client builds automatically."""
+	name = frappe.db.get_value("Lens Report Run", {"property": prop, "period": period})
+	if not name:
+		return
+	run = frappe.get_doc("Lens Report Run", name)
+	if run.status == "Sent":
+		return
+	run.refresh_items()
+	run.save(ignore_permissions=True)
+	if not run.missing_reports and frappe.db.get_value("Lens Client", run.client, "auto_build"):
+		run.build()
+
+
+def _editable_summary(item_property: str, period: str | None):
+	if not period:
+		return
+	status = frappe.db.get_value("Lens Summary", {"property": item_property, "period": _period(period)}, "status")
+	if status and status != "Draft":
+		frappe.throw(_("Send the summary back to Draft before editing it."))
+
+
+@frappe.whitelist(methods=["POST"])
+def save_item(values: dict, name: str | None = None, period: str | None = None) -> dict:
+	"""Create or update a summary item with its dated updates."""
+	if name:
+		doc = frappe.get_doc("Lens Summary Item", name)
+		doc.check_permission("write")
+	else:
+		_can("Lens Summary Item", "create")
+		doc = frappe.new_doc("Lens Summary Item")
+		doc.property = values.get("property")
+	_editable_summary(doc.property, period)
+	for k in ("section", "title", "description"):
+		if k in values:
+			doc.set(k, values[k])
+	if "state" in values:
+		doc.state = values["state"]
+		doc.closed_period = _period(period) if doc.state == "Closed" else None
+	if "updates" in values:
+		doc.set("updates", [{"update_date": u.get("update_date"), "text": u.get("text")} for u in values["updates"] if (u.get("text") or "").strip()])
+	doc.save()
+	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_item(name: str, period: str | None = None):
+	doc = frappe.get_doc("Lens Summary Item", name)
+	doc.check_permission("delete")
+	_editable_summary(doc.property, period)
+	doc.delete()
+
+
+@frappe.whitelist(methods=["POST"])
+def summary_preview(name: str) -> str:
+	"""Render the summary PDF and attach it to the summary; returns its URL."""
+	doc = frappe.get_doc("Lens Summary", name)
+	doc.check_permission("read")
+	from frappe.utils.file_manager import save_file
+
+	from lens_builder.summary import summary_pdf
+
+	code = frappe.db.get_value("Lens Property", doc.property, "property_code")
+	fname = f"{code} Management Summary {getdate(doc.period).strftime('%B %Y')}.pdf"
+	for old in frappe.get_all("File", filters={"attached_to_doctype": "Lens Summary", "attached_to_name": name}, pluck="name"):
+		frappe.delete_doc("File", old, ignore_permissions=True)
+	return save_file(fname, summary_pdf(name), "Lens Summary", name, is_private=1).file_url
+
+
+@frappe.whitelist(methods=["POST"])
+def upload_reports(file_name: str) -> dict:
+	"""Process a zip or report file the user uploaded, then refresh runs."""
+	_can("Lens Inbound File", "create")
+	f = frappe.get_doc("File", file_name)
+	f.check_permission("read")
+	from lens_builder import intake, tasks
+
+	created = intake.process_upload(file_name)
+	tasks.assemble_runs()
+	rows = frappe.get_all("Lens Inbound File", filters={"name": ["in", created or [""]]}, fields=["file_name", "status", "property", "report_type", "period"])
+	return {"created": len(created), "files": rows}
+
+
+@frappe.whitelist(methods=["POST"])
+def run_action(name: str, action: str):
+	"""Build, refresh or mark a report run as sent."""
+	if action not in ("build", "refresh", "mark_sent"):
+		frappe.throw(_("Unknown action"))
+	doc = frappe.get_doc("Lens Report Run", name)
+	doc.check_permission("write")
+	if action == "refresh":
+		doc.refresh()
+	else:
+		getattr(doc, action)()
+	return frappe.db.get_value("Lens Report Run", name, ["name", "status", "page_count", "output_file", "missing_reports"], as_dict=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def ensure_run(property: str, period: str) -> str:
+	_can("Lens Report Run", "create")
+	from lens_builder.tasks import get_or_create_run
+
+	run = get_or_create_run(property, _period(period))
+	run.refresh_items()
+	run.save()
+	return run.name
+
+
+@frappe.whitelist(methods=["POST"])
+def assign_file(name: str, property: str, report_type: str, period: str) -> dict:
+	"""Manually file an unmatched document."""
+	doc = frappe.get_doc("Lens Inbound File", name)
+	doc.check_permission("write")
+	doc.property, doc.report_type, doc.period = property, report_type, _period(period)
+	doc.status = "Matched"
+	doc.match_note = (doc.match_note or "") + f"; filed by {frappe.session.user}"
+	doc.save()
+	from lens_builder.tasks import assemble_runs
+
+	assemble_runs()
+	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def import_properties(client: str, file_name: str, mode: str = "merge") -> dict:
+	"""Create or update properties from an uploaded spreadsheet (code, name, report columns)."""
+	_can("Lens Property", "create")
+	if mode not in ("merge", "replace"):
+		frappe.throw(_("Unknown import mode"))
+	from lens_builder.setup import ensure_report_types, parse_property_sheet
+
+	f = frappe.get_doc("File", file_name)
+	f.check_permission("read")
+	content = f.get_content()
+	rows = parse_property_sheet(content.encode() if isinstance(content, str) else content)
+	if not rows:
+		frappe.throw(_("No properties found. The sheet needs a code column, a name column and a report column."))
+	ensure_report_types([r for p in rows for r in p["reports"]])
+	codes = {p["code"] for p in rows}
+	if mode == "replace":
+		for name in frappe.get_list("Lens Property", filters={"client": client, "name": ["not in", list(codes)]}, pluck="name"):
+			frappe.db.set_value("Lens Property", name, "active", 0)
+	for p in rows:
+		exists = frappe.db.exists("Lens Property", p["code"])
+		doc = frappe.get_doc("Lens Property", p["code"]) if exists else frappe.new_doc("Lens Property")
+		doc.update({"client": client, "property_code": p["code"], "property_name": p["name"], "active": 1})
+		if p["reports"]:
+			doc.set("package", [{"report_type": r, "required": 1} for r in p["reports"]])
+		doc.save()
+	return {"properties": len(rows), "reports": sum(len(p["reports"]) for p in rows)}

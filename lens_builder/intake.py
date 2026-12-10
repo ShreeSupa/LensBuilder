@@ -184,3 +184,31 @@ def _fill_missing_periods(names: list[str]):
 
 def _log_error(comm, file_name, message):
 	frappe.log_error(title=f"Lens intake: {file_name}", message=f"{message}\nEmail: {comm.name}")
+
+
+def process_upload(file_doc: str) -> list[str]:
+	"""Treat a file uploaded in Lens Builder like an email attachment (zips are unpacked)."""
+	f = frappe.get_doc("File", file_doc)
+	content = f.get_content()
+	content = content.encode() if isinstance(content, str) else content
+	user = frappe.session.user
+	comm = frappe._dict(name=None, sender=user, subject=None, communication_date=now_datetime())
+	clients = [c.name for c in frappe.get_all("Lens Client", filters={"enabled": 1})]
+	created = []
+	if _ext(f.file_name) == "zip":
+		zf = zipfile.ZipFile(io.BytesIO(content))
+		for member in zf.infolist():
+			base = member.filename.rsplit("/", 1)[-1]
+			if member.is_dir() or base.startswith(".") or "__MACOSX" in member.filename or _ext(base) not in SUPPORTED:
+				continue
+			n = _add_file(comm, clients, base, zf.read(member), f"{f.name}:{member.filename}", from_zip=f.file_name)
+			if n:
+				created.append(n)
+	elif _ext(f.file_name) in SUPPORTED:
+		n = _add_file(comm, clients, f.file_name, content, f.name)
+		if n:
+			created.append(n)
+	if created:
+		_agree_on_property(created, clients)
+		_fill_missing_periods(created)
+	return created

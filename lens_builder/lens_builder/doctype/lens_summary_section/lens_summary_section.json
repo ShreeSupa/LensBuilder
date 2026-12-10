@@ -1,0 +1,46 @@
+{
+ "actions": [],
+ "creation": "2026-12-10 11:20:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "key",
+  "label",
+  "grouped"
+ ],
+ "fields": [
+  {
+   "fieldname": "key",
+   "fieldtype": "Data",
+   "label": "Key",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Label",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "grouped",
+   "fieldtype": "Check",
+   "label": "Grouped",
+   "in_list_view": 1,
+   "description": "Printed under the group heading"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-10 11:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "Lens Builder",
+ "name": "Lens Summary Section",
+ "owner": "Administrator",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "permissions": []
+}

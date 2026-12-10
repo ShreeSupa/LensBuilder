@@ -29,12 +29,19 @@ class LensReportRun(Document):
 		newest = {}
 		for f in files:
 			newest.setdefault(f.report_type, f)
-		before = [(i.report_type, i.inbound_file) for i in self.items]
+		before = [(i.report_type, i.inbound_file, i.source_kind) for i in self.items]
 		self.items = []
 		missing = []
 		wanted = [{"report_type": "Cover Page", "required": 0}, {"report_type": "Table of Contents", "required": 0}] + self.package()
+		summary = frappe.db.get_value("Lens Summary", {"property": self.property, "period": self.period}, ["name", "status"], as_dict=True)
 		for row in wanted:
 			f = newest.get(row["report_type"])
+			if row["report_type"] == "Management Summary" and summary:
+				# A summary written in Lens Builder takes the place of a received file.
+				self.append("items", {"report_type": "Management Summary", "source_kind": f"Written ({summary.status})"})
+				if summary.status != "Approved" and row["required"]:
+					missing.append("Management Summary (not approved yet)")
+				continue
 			if f:
 				self.append("items", {"report_type": row["report_type"], "inbound_file": f.name, "source_kind": f.file_type.upper(), "pages": f.pages})
 			elif row["required"]:
@@ -42,7 +49,7 @@ class LensReportRun(Document):
 		self.missing_reports = "\n".join(missing)
 		if self.status not in ("Built", "Sent"):
 			self.status = "Collecting" if missing else "Ready"
-		changed = before != [(i.report_type, i.inbound_file) for i in self.items]
+		changed = before != [(i.report_type, i.inbound_file, i.source_kind) for i in self.items]
 		if changed and self.status == "Built":
 			self.status = "Ready"
 		return changed
@@ -53,6 +60,7 @@ class LensReportRun(Document):
 		from lens_builder.merge import assemble
 
 		self.check_permission("write")
+		self.refresh_items()
 		try:
 			pdf, pages, notes = assemble(self)
 		except Exception:
@@ -70,7 +78,7 @@ class LensReportRun(Document):
 		self.page_count = pages
 		self.built_on = now_datetime()
 		self.status = "Built"
-		log = [f"Built {pages} pages from {len([i for i in self.items if i.inbound_file])} files"]
+		log = [f"Built {pages} pages from {len([i for i in self.items if i.inbound_file or (i.source_kind or '').startswith('Written')])} sections"]
 		if self.missing_reports:
 			log.append("Missing: " + ", ".join(self.missing_reports.splitlines()))
 		self.build_log = "\n".join(log + notes)

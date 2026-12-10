@@ -17,7 +17,14 @@
   "send_to",
   "cc",
   "sb_pkg",
-  "package"
+  "package",
+  "sb_ins",
+  "policies",
+  "occupants",
+  "sb_sched",
+  "run_day",
+  "delivery",
+  "send_as_excel"
  ],
  "fields": [
   {
@@ -96,6 +103,46 @@
    "fieldtype": "Table",
    "label": "Package",
    "options": "Lens Package Item"
+  },
+  {
+   "fieldname": "sb_ins",
+   "fieldtype": "Section Break",
+   "label": "Insurance"
+  },
+  {
+   "fieldname": "policies",
+   "fieldtype": "Table",
+   "label": "Policies",
+   "options": "Lens Policy"
+  },
+  {
+   "fieldname": "occupants",
+   "fieldtype": "Table",
+   "label": "Occupants",
+   "options": "Lens Occupant"
+  },
+  {
+   "fieldname": "sb_sched",
+   "fieldtype": "Section Break",
+   "label": "Schedule"
+  },
+  {
+   "fieldname": "run_day",
+   "fieldtype": "Int",
+   "label": "Run Day",
+   "default": "5"
+  },
+  {
+   "fieldname": "delivery",
+   "fieldtype": "Select",
+   "label": "Delivery",
+   "options": "Separate files (zip)\nOne combined PDF",
+   "default": "Separate files (zip)"
+  },
+  {
+   "fieldname": "send_as_excel",
+   "fieldtype": "Data",
+   "label": "Send As Excel"
   }
  ],
  "index_web_pages_for_search": 0,

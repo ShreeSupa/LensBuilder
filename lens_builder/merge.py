@@ -136,6 +136,13 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 
 	sections = []  # (title, pdf bytes)
 	for item in run.items:
+		if (item.source_kind or "").startswith("Written"):
+			from lens_builder.summary import summary_pdf
+
+			name = frappe.db.get_value("Lens Summary", {"property": run.property, "period": run.period})
+			if name:
+				sections.append((item.report_type, summary_pdf(name)))
+			continue
 		if not item.inbound_file:
 			continue
 		f = frappe.db.get_value("Lens Inbound File", item.inbound_file, ["pdf_file", "status"], as_dict=True)

@@ -17,6 +17,17 @@ Collects the report emails the accounting system sends (for example Yardi's sche
 - Zips are unpacked. Each file becomes a Lens Inbound File with property, report type and month.
 - A Lens Report Run per property and month collects the newest file per report; when nothing required is missing it builds itself.
 
+## The Lens Builder app (/lens)
+A Vue front end built with frappe-ui, at `https://<site>/lens`:
+- Dashboard: this month's report and summary status, what's due next, report mix
+- Properties: list and card views; each property has Summary, Report, Package and Insurance & schedule tabs
+- Summary: write the month's management summary (items with dated updates, carried over month to month), submit, approve, preview the PDF
+- Report: what's in and missing, add files by hand, build, download, mark sent
+- Inbox: files that could not be filed automatically, with a dialog to file them
+- Reports, Report types and Settings (client, branding and cover, property import, summary layout, report building)
+
+Build: `cd frontend && yarn install && yarn build` (or `bench build --app lens_builder`). Output goes to `lens_builder/public/frontend` and `lens_builder/www/lens.html`.
+
 ## Test without a mailbox
     bench --site SITE execute lens_builder.simulate.simulate_yardi_email --kwargs "{'paths':'/path/reports.zip'}"
     bench --site SITE run-tests --app lens_builder

@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 *.egg-info/
 node_modules/
+frontend/node_modules/
+lens_builder/public/frontend/*.map

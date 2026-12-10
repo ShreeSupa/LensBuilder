@@ -26,7 +26,18 @@
   "cb3",
   "page_footer",
   "auto_build",
-  "file_name_format"
+  "file_name_format",
+  "sb_sum",
+  "summary_title",
+  "group_heading",
+  "expiry_warn_days",
+  "cb4",
+  "policies_label",
+  "occupants_label",
+  "unit_label",
+  "tenant_label",
+  "compliance_statuses",
+  "summary_sections"
  ],
  "fields": [
   {
@@ -154,6 +165,70 @@
    "fieldtype": "Data",
    "label": "File Name Format",
    "default": "{code} {report} - {period}.pdf"
+  },
+  {
+   "fieldname": "sb_sum",
+   "fieldtype": "Section Break",
+   "label": "Management summary"
+  },
+  {
+   "fieldname": "summary_title",
+   "fieldtype": "Data",
+   "label": "Summary Title",
+   "default": "Management Summary"
+  },
+  {
+   "fieldname": "group_heading",
+   "fieldtype": "Data",
+   "label": "Group Heading",
+   "default": "Center items"
+  },
+  {
+   "fieldname": "expiry_warn_days",
+   "fieldtype": "Int",
+   "label": "Expiry Warn Days",
+   "default": "60"
+  },
+  {
+   "fieldname": "cb4",
+   "fieldtype": "Column Break",
+   "label": "Cb4"
+  },
+  {
+   "fieldname": "policies_label",
+   "fieldtype": "Data",
+   "label": "Policies Label",
+   "default": "Property insurance"
+  },
+  {
+   "fieldname": "occupants_label",
+   "fieldtype": "Data",
+   "label": "Occupants Label",
+   "default": "Member's insurance"
+  },
+  {
+   "fieldname": "unit_label",
+   "fieldtype": "Data",
+   "label": "Unit Label",
+   "default": "Unit"
+  },
+  {
+   "fieldname": "tenant_label",
+   "fieldtype": "Data",
+   "label": "Tenant Label",
+   "default": "Tenant"
+  },
+  {
+   "fieldname": "compliance_statuses",
+   "fieldtype": "Small Text",
+   "label": "Compliance Statuses",
+   "default": "Compliant\nNon Compliance \u2013 Missing Document\nNon Compliance \u2013 Expired\nRequested"
+  },
+  {
+   "fieldname": "summary_sections",
+   "fieldtype": "Table",
+   "label": "Summary Sections",
+   "options": "Lens Summary Section"
   }
  ],
  "index_web_pages_for_search": 0,

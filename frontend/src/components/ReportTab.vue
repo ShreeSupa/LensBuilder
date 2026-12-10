@@ -6,7 +6,7 @@
         <div class="mt-1 flex items-center gap-2"><Pill :value="R?.status" /><span v-if="R?.page_count" class="text-sm text-gray-600">{{ R.page_count }} pages</span></div>
       </div>
       <div class="flex flex-wrap gap-2">
-        <FileUploader :upload-args="{ private: true }" file-types=".zip,.pdf,.xlsx,.xls,.csv" @success="onUploaded">
+        <FileUploader :upload-args="{ private: true }" file-types=".zip,.pdf,.xlsx,.xls,.csv,.docx" @success="onUploaded">
           <template #default="{ openFileSelector, uploading, progress }">
             <Button :loading="uploading" @click="openFileSelector()"><template #prefix><FeatherIcon name="upload" class="h-4 w-4" /></template>{{ uploading ? `Uploading ${progress}%` : 'Add files' }}</Button>
           </template>
@@ -33,13 +33,29 @@
           <td><Pill :value="row.state" :class="row.cls" /> <span class="ml-1 text-sm text-gray-600">{{ row.note }}</span></td>
           <td class="text-right tabular-nums">{{ row.pages || '' }}</td>
           <td class="text-right">
-            <FileUploader v-if="row.replaceable" file-types=".pdf,.docx,.doc,.odt" :upload-args="{ private: true }" @success="(f) => replace(row.report_type, f)">
-              <template #default="{ openFileSelector, uploading }"><Button size="sm" variant="ghost" :loading="uploading" :title="'Use your own PDF or Word file for ' + row.report_type" @click="openFileSelector()">Replace</Button></template>
-            </FileUploader>
+            <div class="flex items-center justify-end gap-1">
+              <template v-if="!row.skipped">
+                <FileUploader :file-types="ACCEPT" :upload-args="{ private: true }" @success="(f) => replace(row.report_type, f)">
+                  <template #default="{ openFileSelector, uploading }"><Button size="sm" variant="ghost" :loading="uploading" :title="`Load your own file for ${row.report_type} (PDF, Word, Excel or CSV)`" @click="openFileSelector()"><template #prefix><FeatherIcon :name="row.hasFile ? 'refresh-cw' : 'plus'" class="h-3.5 w-3.5" /></template>{{ row.hasFile ? 'Replace' : row.generated ? 'Use own file' : 'Add file' }}</Button></template>
+                </FileUploader>
+                <Button v-if="row.removable" size="sm" variant="ghost" :title="`Remove this file from ${row.report_type}`" @click="section(row.report_type, 'remove', `${row.report_type}: file removed`)"><FeatherIcon name="x" class="h-3.5 w-3.5" /></Button>
+              </template>
+              <Button size="sm" variant="ghost" @click="section(row.report_type, row.skipped ? 'include' : 'skip', row.skipped ? `${row.report_type} included` : `${row.report_type} skipped this month`)">{{ row.skipped ? 'Include' : 'Skip' }}</Button>
+            </div>
           </td>
         </tr>
       </tbody>
     </table>
+    <div v-if="unmatched.length" class="rounded-xl bg-orange-50 p-4">
+      <h3 class="mb-2 text-base font-semibold text-orange-800">Files not matched to the package</h3>
+      <div v-for="f in unmatched" :key="f.name" class="flex items-center justify-between gap-3 border-t border-orange-100 py-2 first:border-0">
+        <a v-if="f.pdf_file" :href="f.pdf_file" target="_blank" class="text-sm hover:underline">{{ f.file_name }}</a><span v-else class="text-sm">{{ f.file_name }}</span>
+        <select class="w-64 rounded-md border-0 bg-white text-sm shadow-sm ring-1 ring-orange-200" @change="(e) => place(f, e.target.value)">
+          <option value="">Place in…</option>
+          <option v-for="t in sectionNames" :key="t" :value="t">{{ t }}</option>
+        </select>
+      </div>
+    </div>
     <div>
       <h3 class="mb-2 text-base font-semibold">Files received for {{ monthLabel(data.period) }}</h3>
       <table class="tbl w-full">
@@ -68,18 +84,34 @@ const props = defineProps({ data: Object })
 const emit = defineEmits(['changed'])
 const busy = ref(false), sendOpen = ref(false)
 const R = computed(() => props.data.run)
+const ACCEPT = '.pdf,.docx,.doc,.odt,.xlsx,.xls,.csv'
+const skippedSet = computed(() => new Set((R.value?.skipped_sections || '').split('\n').map((x) => x.trim()).filter(Boolean)))
+const sectionNames = computed(() => ['Cover Page', 'Table of Contents', ...props.data.property.package.map((p) => p.report_type), 'Additional Pages'])
+const unmatched = computed(() => (props.data.files || []).filter((f) => f.status === 'Unmatched'))
+const fileName = (id) => (props.data.files || []).find((f) => f.name === id)?.file_name
 const rows = computed(() => {
   const items = Object.fromEntries((props.data.run_items || []).map((i) => [i.report_type, i]))
-  const pkg = ['Cover Page', 'Table of Contents', ...props.data.property.package.map((p) => p.report_type)]
-  if (items['Additional Pages']) pkg.push('Additional Pages')
-  return pkg.map((t) => ({ ...rowFor(t, items[t]), replaceable: !['Cover Page', 'Table of Contents', 'Management Summary'].includes(t) }))
+  const pkg = sectionNames.value.filter((t) => t !== 'Additional Pages' || items[t] || skippedSet.value.has(t))
+  return pkg.map((t) => {
+    if (skippedSet.value.has(t)) return { report_type: t, state: 'Skipped', note: 'Left out of this month', skipped: true }
+    const it = items[t], r = rowFor(t, it)
+    const hasFile = !!it?.inbound_file
+    return { ...r, hasFile, generated: !hasFile && ['Cover Page', 'Table of Contents'].includes(t), removable: hasFile, note: hasFile && fileName(it.inbound_file) ? `${r.note} · ${fileName(it.inbound_file)}` : r.note }
+  })
 })
+async function section(reportType, action, msg) {
+  try { await call('lens_builder.api.section_action', { property: props.data.property.name, period: props.data.period, report_type: reportType, action }); toast(msg + '. Rebuild to update the PDF.'); emit('changed') } catch (e) { toast(errText(e)) }
+}
+async function place(f, reportType) {
+  if (!reportType) return
+  try { await call('lens_builder.api.assign_file', { name: f.name, property: props.data.property.name, report_type: reportType, period: props.data.period }); toast(`${f.file_name} placed in ${reportType}. Rebuild to update the PDF.`); emit('changed') } catch (e) { toast(errText(e)) }
+}
 function rowFor(t, it) {
   {
-    if (t === 'Cover Page' || t === 'Table of Contents') return { report_type: t, state: 'Built', note: 'Generated by Lens Builder', pages: it?.pages }
+    if ((t === 'Cover Page' || t === 'Table of Contents') && !it?.inbound_file) return { report_type: t, state: 'Built', note: 'Generated by Lens Builder', pages: it?.pages }
     if (!it) return { report_type: t, state: 'Missing', note: '' }
     if (/^(Written|Edited)/.test(it.source_kind || '')) return { report_type: t, state: it.source_kind.includes('Approved') ? 'Approved' : 'Draft', note: it.source_kind.startsWith('Edited in app') ? 'Document edited in Lens Builder' : it.source_kind.startsWith('Edited') ? 'Your edited Word/PDF file' : 'Written in Lens Builder' }
-    return { report_type: t, state: 'Matched', note: it.source_kind === 'PDF' ? 'PDF received' : `${it.source_kind} converted to PDF`, pages: it.pages }
+    return { report_type: t, state: 'Matched', note: it.source_kind === 'PDF' ? 'PDF' : `${it.source_kind} converted to PDF`, pages: it.pages }
   }
 }
 async function replace(reportType, file) {

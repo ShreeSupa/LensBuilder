@@ -18,14 +18,22 @@ class LensReportRun(Document):
 			order_by="idx asc",
 		)
 
+	def skipped(self) -> list[str]:
+		return [x.strip() for x in (self.skipped_sections or "").split("\n") if x.strip()]
+
 	def refresh_items(self) -> bool:
 		"""Match the newest received file to each report in the package. Returns True if anything changed."""
 		files = frappe.get_all(
 			"Lens Inbound File",
 			filters={"property": self.property, "period": self.period, "status": ["in", ["Matched", "Used"]]},
-			fields=["name", "report_type", "file_type", "pages"],
+			fields=["name", "report_type", "file_type", "pages", "period_source"],
 			order_by="received_on desc, creation desc",
 		)
+		skipped = set(self.skipped())
+		client = frappe.db.get_value("Lens Client", frappe.db.get_value("Lens Property", self.property, "client"), ["generate_cover", "generate_toc"], as_dict=True) or {}
+		generated = {t for t, on in (("Cover Page", client.get("generate_cover")), ("Table of Contents", client.get("generate_toc"))) if on}
+		# When Lens Builder makes the cover or contents, only a file the user loaded by hand replaces it.
+		files = [f for f in files if f.report_type not in generated or f.period_source == "Chosen by user"]
 		newest = {}
 		for f in files:
 			newest.setdefault(f.report_type, f)
@@ -36,8 +44,11 @@ class LensReportRun(Document):
 		wanted.append({"report_type": "Additional Pages", "required": 0})
 		summary = frappe.db.get_value("Lens Summary", {"property": self.property, "period": self.period}, ["name", "status", "edited_file", "document_html"], as_dict=True)
 		for row in wanted:
+			if row["report_type"] in skipped:
+				continue
 			f = newest.get(row["report_type"])
-			if row["report_type"] == "Management Summary" and summary:
+			manual = f and f.period_source == "Chosen by user"
+			if row["report_type"] == "Management Summary" and summary and not manual:
 				# A summary written in Lens Builder takes the place of a received file.
 				kind = "Edited in Word" if summary.edited_file else "Edited in app" if (summary.document_html or "").strip() else "Written"
 				self.append("items", {"report_type": "Management Summary", "source_kind": f"{kind} ({summary.status})"})

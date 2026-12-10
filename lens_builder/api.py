@@ -125,7 +125,7 @@ def property_detail(name: str, period: str | None = None) -> dict:
 		"summary": summary,
 		"items": items,
 		"runs": frappe.get_list("Lens Report Run", filters={"property": name}, fields=["name", "period", "status", "page_count", "output_file", "missing_reports", "built_on"], order_by="period desc", limit_page_length=12),
-		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log", "sent_to", "sent_on"], as_dict=True),
+		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log", "sent_to", "sent_on", "skipped_sections"], as_dict=True),
 		"run_items": frappe.get_all("Lens Run Item", filters={"parenttype": "Lens Report Run", "parent": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}) or ""}, fields=["report_type", "inbound_file", "source_kind", "pages"], order_by="idx asc"),
 		"files": frappe.get_list("Lens Inbound File", filters={"property": name, "period": p}, fields=["name", "file_name", "file_type", "report_type", "status", "pages", "received_on", "sender", "pdf_file"], order_by="received_on desc"),
 	}
@@ -398,9 +398,7 @@ def assign_file(name: str, property: str, report_type: str, period: str) -> dict
 	doc.status = "Matched"
 	doc.match_note = (doc.match_note or "") + f"; filed by {frappe.session.user}"
 	doc.save()
-	from lens_builder.tasks import assemble_runs
-
-	assemble_runs()
+	_refresh_run(property, _period(period), create=True)
 	return doc.as_dict()
 
 
@@ -465,7 +463,11 @@ def _uploaded_pdf(file_name: str) -> tuple[bytes, str]:
 		return content, f.file_name
 	if ext in ("docx", "doc", "odt"):
 		return word_to_pdf(content, ext), f.file_name
-	frappe.throw(_("Upload a PDF or a Word file."))
+	if ext in ("xlsx", "xls", "csv"):
+		from lens_builder.convert import to_pdf
+
+		return to_pdf(content, ext, f.file_name.rsplit(".", 1)[0]), f.file_name
+	frappe.throw(_("Upload a PDF, Word, Excel or CSV file."))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -525,6 +527,31 @@ def clear_summary_document(name: str) -> dict:
 	doc.save()
 	_refresh_run(doc.property, doc.period)
 	return doc.as_dict()
+
+
+@frappe.whitelist(methods=["POST"])
+def section_action(property: str, period: str, report_type: str, action: str) -> dict:
+	"""Remove the file used for a section, or skip / include a section for this month."""
+	if action not in ("remove", "skip", "include"):
+		frappe.throw(_("Unknown action"))
+	frappe.get_doc("Lens Property", property).check_permission("write")
+	p = _period(period)
+	if action == "remove":
+		_can("Lens Inbound File", "write")
+		for name in frappe.get_all("Lens Inbound File", filters={"property": property, "period": p, "report_type": report_type, "status": ["in", ["Matched", "Used"]]}, pluck="name"):
+			frappe.db.set_value("Lens Inbound File", name, {"status": "Ignored", "match_note": _("Removed from the report by {0}").format(frappe.session.user)})
+	else:
+		from lens_builder.tasks import get_or_create_run
+
+		run = get_or_create_run(property, p)
+		run.check_permission("write")
+		names = [x for x in run.skipped() if x != report_type]
+		if action == "skip":
+			names.append(report_type)
+		run.skipped_sections = "\n".join(names)
+		run.save()
+	_refresh_run(property, p, create=True)
+	return frappe.db.get_value("Lens Report Run", {"property": property, "period": p}, ["name", "status", "skipped_sections", "missing_reports"], as_dict=True) or {}
 
 
 @frappe.whitelist(methods=["POST"])

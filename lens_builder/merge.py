@@ -153,7 +153,8 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 	notes = []
 
 	sections = []  # (title, pdf bytes)
-	have = {}
+	have, manual = {}, set()
+	skipped = set(run.skipped())
 	for item in run.items:
 		if (item.source_kind or "").startswith(("Written", "Edited")):
 			from lens_builder.summary import summary_bytes
@@ -164,31 +165,40 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 			continue
 		if not item.inbound_file:
 			continue
-		f = frappe.db.get_value("Lens Inbound File", item.inbound_file, ["pdf_file", "status"], as_dict=True)
+		f = frappe.db.get_value("Lens Inbound File", item.inbound_file, ["pdf_file", "status", "period_source"], as_dict=True)
 		if not f or not f.pdf_file:
 			notes.append(f"{item.report_type}: no PDF available")
 			continue
 		have[item.report_type] = _file_bytes(f.pdf_file)
+		if f.period_source == "Chosen by user":
+			manual.add(item.report_type)
 	# Cover and contents (if received) first, then the package in order.
 	# A report that has not arrived gets a placeholder page, so a preview shows the full report.
 	order = ["Cover Page", "Table of Contents"] + [r["report_type"] for r in run.package()] + ["Additional Pages"]
 	for title in order:
+		if title in skipped:
+			continue
 		if title in have:
 			sections.append((title, have[title]))
 		elif title not in ("Cover Page", "Table of Contents", "Additional Pages"):
 			sections.append((title, placeholder_pdf(title, label, prop)))
 			notes.append(f"{title}: not received yet, placeholder page added")
 
-	drop = {"Cover Page"} if client.generate_cover else set()
-	if client.generate_toc:
+	# A cover or contents page the user loaded by hand replaces the generated one.
+	make_cover = client.generate_cover and "Cover Page" not in manual and "Cover Page" not in skipped
+	make_toc = client.generate_toc and "Table of Contents" not in manual and "Table of Contents" not in skipped
+	drop = set()
+	if client.generate_cover and "Cover Page" not in manual:
+		drop.add("Cover Page")
+	if client.generate_toc and "Table of Contents" not in manual:
 		drop.add("Table of Contents")
 	sections = [s for s in sections if s[0] not in drop]
 	writer = PdfWriter()
 	first_pages = 0
-	if client.generate_cover:
+	if make_cover:
 		writer.append(PdfReader(io.BytesIO(cover_pdf(client, prop, label))))
 		first_pages = 1
-	if client.generate_toc:
+	if make_toc:
 		page = first_pages + 2
 		entries = []
 		for title, pdf in sections:

@@ -129,3 +129,25 @@ class TestLensPipeline(IntegrationTestCase):
 		self.assertTrue(newer)
 		self.assertNotIn("Ignored", {r.status for r in newer})
 		self.assertEqual({r.status for r in older}, {"Ignored"})
+
+	def test_a_damaged_pdf_does_not_stop_the_rest_of_the_email(self):
+		import tempfile
+
+		folder = tempfile.mkdtemp()
+		broken = os.path.join(folder, "Balance_Sheet_wp_Cash.pdf")
+		with open(broken, "wb") as f:
+			f.write(b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog")  # cut off part way
+		good = os.path.join(folder, "Cash_Flow_wp_Cash.csv")
+		with open(good, "w") as f:
+			f.write("Cash Flow,\nPeriod = Nov 2026,\nAccount,Amount\nRent,50\n")
+		import zipfile
+
+		bundle = os.path.join(folder, "Scheduler_Reports.zip")
+		with zipfile.ZipFile(bundle, "w") as z:
+			z.write(broken, "Balance_Sheet_wp_Cash.pdf")
+			z.write(good, "Cash_Flow_wp_Cash.csv")
+		comm = simulate_yardi_email([bundle])
+		rows = {r.file_name: r for r in frappe.get_all("Lens Inbound File", filters={"communication": comm}, fields=["file_name", "status", "match_note"])}
+		self.assertEqual(rows["Balance_Sheet_wp_Cash.pdf"].status, "Error")
+		self.assertIn("damaged", rows["Balance_Sheet_wp_Cash.pdf"].match_note)
+		self.assertNotEqual(rows["Cash_Flow_wp_Cash.csv"].status, "Error")

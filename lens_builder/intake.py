@@ -104,10 +104,30 @@ def _add_file(comm, clients, file_name, content, ref, from_zip=None) -> str | No
 		"client": clients[0] if len(clients) == 1 else None,
 		"status": "New",
 	}).insert(ignore_permissions=True)
-	stored = save_file(file_name, content, doc.doctype, doc.name, is_private=1)
+	try:
+		stored = save_file(file_name, content, doc.doctype, doc.name, is_private=1)
+	except Exception:
+		# Frappe refuses files it cannot read (e.g. a PDF cut off in transit). Record it and move on.
+		frappe.log_error(f"Lens Builder could not store {file_name}", reference_doctype="Communication", reference_name=comm.name)
+		doc.db_set({"status": "Error", "match_note": "The file is damaged or incomplete and could not be opened. Ask Yardi to send it again, or load it by hand on the Report tab."})
+		classify_name_only(doc, clients)
+		return doc.name
 	doc.source_file = stored.file_url
 	file_and_classify(doc, content, clients, comm.subject)
 	return doc.name
+
+
+def classify_name_only(doc, clients):
+	"""Fill property and report type from the file name, so a broken file shows up where it belongs."""
+	prop = classify.detect_property(doc.file_name)
+	rtype = classify.detect_report_type(doc.file_name, prop) if prop else None
+	values = {}
+	if prop:
+		values["property"] = prop
+	if rtype:
+		values["report_type"] = rtype
+	if values:
+		doc.db_set(values)
 
 
 def file_and_classify(doc, content: bytes, clients: list[str] | None = None, subject: str | None = None):

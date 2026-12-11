@@ -25,8 +25,13 @@ def sweep_mail(days: int = 45) -> int:
 			continue
 		if frappe.db.exists("Lens Inbound File", {"communication": c.name}):
 			continue
-		if process_communication(c.name):
-			done += 1
+		try:
+			if process_communication(c.name):
+				done += 1
+			frappe.db.commit()  # nosemgrep: keep each email's filing even if a later one fails
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(f"Lens Builder could not process email {c.name}", reference_doctype="Communication", reference_name=c.name)
 	return done
 
 

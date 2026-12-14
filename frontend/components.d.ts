@@ -8,6 +8,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    ImportLog: typeof import('./src/components/ImportLog.vue')['default']
     InsuranceTab: typeof import('./src/components/InsuranceTab.vue')['default']
     NoClient: typeof import('./src/components/NoClient.vue')['default']
     PackageTab: typeof import('./src/components/PackageTab.vue')['default']
@@ -22,5 +23,7 @@ declare module 'vue' {
     Sidebar: typeof import('./src/components/Sidebar.vue')['default']
     SummaryDocument: typeof import('./src/components/SummaryDocument.vue')['default']
     SummaryEditor: typeof import('./src/components/SummaryEditor.vue')['default']
+    SyncRuns: typeof import('./src/components/SyncRuns.vue')['default']
+    SyncSettings: typeof import('./src/components/SyncSettings.vue')['default']
   }
 }

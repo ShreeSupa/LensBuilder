@@ -6,19 +6,30 @@ from frappe.utils import add_days, nowdate
 from lens_builder.intake import clients_for_sender, process_communication
 
 
-def run_pipeline():
-	"""Scheduled every 5 minutes. Each step is safe to repeat."""
-	sweep_mail()
-	retry_unmatched()
-	assemble_runs()
+def run_pipeline(trigger: str = "Scheduled"):
+	"""Scheduled every 5 minutes; runs when the sync settings say so. Each step is safe to repeat."""
+	from lens_builder import sync_log
+
+	if trigger == "Scheduled" and not sync_log.due_now():
+		return
+	with sync_log.sync_run(trigger):
+		if sync_log.settings().sync_via != "Upload only":
+			sweep_mail()
+		retry_unmatched()
+		assemble_runs()
 
 
 def sweep_mail(days: int = 45) -> int:
 	"""Process received emails from report senders that have no stored files yet."""
 	done = 0
+	from lens_builder import sync_log
+
+	filters = {"sent_or_received": "Received", "communication_date": [">=", add_days(nowdate(), -days)]}
+	if sync_log.settings().email_account:
+		filters["email_account"] = sync_log.settings().email_account
 	for c in frappe.get_all(
 		"Communication",
-		filters={"sent_or_received": "Received", "communication_date": [">=", add_days(nowdate(), -days)]},
+		filters=filters,
 		fields=["name", "sender"],
 	):
 		if not clients_for_sender(c.sender):

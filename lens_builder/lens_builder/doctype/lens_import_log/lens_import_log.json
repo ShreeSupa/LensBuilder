@@ -1,0 +1,176 @@
+{
+ "actions": [],
+ "creation": "2026-12-14 20:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Lens Builder",
+ "name": "Lens Import Log",
+ "owner": "Administrator",
+ "modified": "2026-12-14 20:30:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "file_name",
+  "status",
+  "source",
+  "sha256",
+  "size",
+  "cb1",
+  "received_on",
+  "loaded_on",
+  "sender",
+  "message_id",
+  "communication",
+  "sync_run",
+  "sb2",
+  "property",
+  "period",
+  "files_found",
+  "files_filed",
+  "cb2",
+  "problems",
+  "inbound_files"
+ ],
+ "fields": [
+  {
+   "fieldname": "file_name",
+   "fieldtype": "Data",
+   "label": "File name",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Loaded\nLoaded with problems\nFailed",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "options": "Email\nUpload"
+  },
+  {
+   "fieldname": "sha256",
+   "fieldtype": "Data",
+   "label": "SHA-256"
+  },
+  {
+   "fieldname": "size",
+   "fieldtype": "Int",
+   "label": "Size (bytes)"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "received_on",
+   "fieldtype": "Datetime",
+   "label": "Received at",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "loaded_on",
+   "fieldtype": "Datetime",
+   "label": "Loaded at"
+  },
+  {
+   "fieldname": "sender",
+   "fieldtype": "Data",
+   "label": "Sender"
+  },
+  {
+   "fieldname": "message_id",
+   "fieldtype": "Data",
+   "label": "Email message ID"
+  },
+  {
+   "fieldname": "communication",
+   "fieldtype": "Link",
+   "label": "Email",
+   "options": "Communication"
+  },
+  {
+   "fieldname": "sync_run",
+   "fieldtype": "Link",
+   "label": "Sync run",
+   "options": "Lens Sync Run",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "sb2",
+   "fieldtype": "Section Break",
+   "label": "Result"
+  },
+  {
+   "fieldname": "property",
+   "fieldtype": "Link",
+   "label": "Property",
+   "options": "Lens Property",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "period",
+   "fieldtype": "Date",
+   "label": "Period"
+  },
+  {
+   "fieldname": "files_found",
+   "fieldtype": "Int",
+   "label": "Reports found"
+  },
+  {
+   "fieldname": "files_filed",
+   "fieldtype": "Int",
+   "label": "Filed"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "problems",
+   "fieldtype": "Long Text",
+   "label": "Problems"
+  },
+  {
+   "fieldname": "inbound_files",
+   "fieldtype": "Long Text",
+   "label": "Inbound files",
+   "hidden": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Lens Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Lens User",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash"
+}

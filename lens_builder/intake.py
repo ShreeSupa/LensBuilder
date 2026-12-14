@@ -10,7 +10,7 @@ import frappe
 from frappe.utils import getdate, now_datetime
 from frappe.utils.file_manager import save_file
 
-from lens_builder import classify
+from lens_builder import classify, sync_log
 from lens_builder.convert import ConversionError, page_count, to_pdf
 
 SUPPORTED = {"pdf", "csv", "xlsx", "xls", "docx", "doc", "odt"}
@@ -52,7 +52,7 @@ def process_communication(communication: str) -> list[str]:
 	if comm.sent_or_received != "Received":
 		return []
 	clients = clients_for_sender(comm.sender)
-	if not clients:
+	if not clients or not sync_log.sender_accepted(comm.sender):
 		return []
 	created = []
 	files = frappe.get_all(
@@ -61,32 +61,53 @@ def process_communication(communication: str) -> list[str]:
 		fields=["name", "file_name"],
 		order_by="creation asc",
 	)
-	for f in files:
-		content = frappe.get_doc("File", f.name).get_content()
-		if isinstance(content, str):
-			content = content.encode()
-		if _ext(f.file_name) == "zip":
-			try:
-				zf = zipfile.ZipFile(io.BytesIO(content))
-			except zipfile.BadZipFile:
-				_log_error(comm, f.file_name, "Not a readable zip file")
-				continue
-			for member in zf.infolist():
-				base = member.filename.rsplit("/", 1)[-1]
-				if member.is_dir() or base.startswith(".") or "__MACOSX" in member.filename or _ext(base) not in SUPPORTED:
-					continue
-				name = _add_file(comm, clients, base, zf.read(member), f"{f.name}:{member.filename}", from_zip=f.file_name)
-				if name:
-					created.append(name)
-		elif _ext(f.file_name) in SUPPORTED:
-			name = _add_file(comm, clients, f.file_name, content, f.name)
-			if name:
-				created.append(name)
-	if created:
-		_agree_on_property(created, clients)
-		# Attachments can arrive one at a time; settle the month over the whole email each time.
-		settle_email(frappe.get_all("Lens Inbound File", filters={"communication": communication}, pluck="name"))
+	with sync_log.sync_run("On arrival"):
+		taken = []
+		for f in files:
+			content = frappe.get_doc("File", f.name).get_content()
+			if isinstance(content, str):
+				content = content.encode()
+			taken.append(_take_file(comm, clients, f, content, created))
+		if created:
+			_agree_on_property(created, clients)
+			# Attachments can arrive one at a time; settle the month over the whole email each time.
+			settle_email(frappe.get_all("Lens Inbound File", filters={"communication": communication}, pluck="name"))
+		_log_taken(taken, comm, "Email")
 	return created
+
+
+def _log_taken(taken, comm, source):
+	"""Log each attachment once its files have their final property, month and status."""
+	for t in taken:
+		if t:
+			sync_log.log_import(source, t[0], t[1], comm, t[2], t[3])
+
+
+def _take_file(comm, clients, f, content, created):
+	"""Store every report in one attachment (a zip is unpacked). Returns what to log."""
+	mine, problems = [], []
+	if _ext(f.file_name) == "zip":
+		try:
+			zf = zipfile.ZipFile(io.BytesIO(content))
+		except zipfile.BadZipFile:
+			_log_error(comm, f.file_name, "Not a readable zip file")
+			problems.append("Not a readable zip file.")
+			zf = None
+		for member in zf.infolist() if zf else []:
+			base = member.filename.rsplit("/", 1)[-1]
+			if member.is_dir() or base.startswith(".") or "__MACOSX" in member.filename or _ext(base) not in SUPPORTED:
+				continue
+			name = _add_file(comm, clients, base, zf.read(member), f"{f.name}:{member.filename}", from_zip=f.file_name)
+			if name:
+				mine.append(name)
+	elif _ext(f.file_name) in SUPPORTED:
+		name = _add_file(comm, clients, f.file_name, content, f.name)
+		if name:
+			mine.append(name)
+	else:
+		return None
+	created.extend(mine)
+	return (f.file_name, content, mine, problems)
 
 
 def _add_file(comm, clients, file_name, content, ref, from_zip=None) -> str | None:
@@ -263,20 +284,10 @@ def process_upload(file_doc: str) -> list[str]:
 	comm = frappe._dict(name=None, sender=user, subject=None, communication_date=now_datetime())
 	clients = [c.name for c in frappe.get_all("Lens Client", filters={"enabled": 1})]
 	created = []
-	if _ext(f.file_name) == "zip":
-		zf = zipfile.ZipFile(io.BytesIO(content))
-		for member in zf.infolist():
-			base = member.filename.rsplit("/", 1)[-1]
-			if member.is_dir() or base.startswith(".") or "__MACOSX" in member.filename or _ext(base) not in SUPPORTED:
-				continue
-			n = _add_file(comm, clients, base, zf.read(member), f"{f.name}:{member.filename}", from_zip=f.file_name)
-			if n:
-				created.append(n)
-	elif _ext(f.file_name) in SUPPORTED:
-		n = _add_file(comm, clients, f.file_name, content, f.name)
-		if n:
-			created.append(n)
-	if created:
-		_agree_on_property(created, clients)
-		settle_email(created)
+	with sync_log.sync_run("Upload"):
+		taken = [_take_file(comm, clients, f, content, created)]
+		if created:
+			_agree_on_property(created, clients)
+			settle_email(created)
+		_log_taken(taken, comm, "Upload")
 	return created

@@ -1,12 +1,13 @@
 <template>
   <PageBar><span class="text-gray-600">Settings</span><span class="text-gray-400">/</span><span>{{ doc?.client_name || 'New client' }}</span>
-    <template #actions><Button @click="showNew = true"><template #prefix><FeatherIcon name="plus" class="h-4 w-4" /></template>New client</Button><button v-if="doc" class="btn-lens" :disabled="saving" @click="save">Save</button></template>
+    <template #actions><Button @click="showNew = true"><template #prefix><FeatherIcon name="plus" class="h-4 w-4" /></template>New client</Button><button v-if="doc && !SYNC.includes(tab)" class="btn-lens" :disabled="saving" @click="save">Save</button></template>
   </PageBar>
   <div class="flex min-h-0 flex-1">
     <nav class="w-52 shrink-0 border-r border-gray-200 p-2">
-      <button v-for="t in tabs" :key="t.v" class="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-base" :class="tab === t.v ? 'bg-gray-200 text-gray-900' : 'text-gray-700 hover:bg-gray-100'" @click="tab = t.v"><FeatherIcon :name="t.icon" class="h-4 w-4" />{{ t.label }}</button>
+      <template v-for="t in tabs" :key="t.v"><div v-if="t.v === 'sync'" class="mx-2.5 mb-1 mt-4 text-sm text-gray-500">Intake</div><button class="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-base" :class="tab === t.v ? 'bg-gray-200 text-gray-900' : 'text-gray-700 hover:bg-gray-100'" @click="tab = t.v"><FeatherIcon :name="t.icon" class="h-4 w-4" />{{ t.label }}</button></template>
     </nav>
-    <div v-if="!doc" class="p-8 text-gray-600">{{ store.client ? 'Loading…' : 'Create a client to begin.' }}</div>
+    <div v-if="SYNC.includes(tab)" class="flex-1 overflow-auto p-6"><SyncSettings v-if="tab === 'sync'" /><SyncRuns v-else-if="tab === 'runs'" @open="(r) => { runFilter = r; tab = 'imports' }" /><ImportLog v-else :run="runFilter" @clear-run="runFilter = ''" /></div>
+    <div v-else-if="!doc" class="p-8 text-gray-600">{{ store.client ? 'Loading…' : 'Create a client to begin.' }}</div>
     <div v-else class="flex-1 overflow-auto p-6">
       <div class="max-w-3xl">
         <template v-if="tab === 'client'">
@@ -79,8 +80,12 @@
 import { ref, reactive, watch } from 'vue'
 import { Button, Dialog, FeatherIcon, FileUploader, FormControl, call } from 'frappe-ui'
 import PageBar from '../components/PageBar.vue'
+import SyncSettings from '../components/SyncSettings.vue'
+import SyncRuns from '../components/SyncRuns.vue'
+import ImportLog from '../components/ImportLog.vue'
 import { store, loadBoot, remember, toast, errText } from '../store'
-const tabs = [{ v: 'client', icon: 'briefcase', label: 'Client' }, { v: 'brand', icon: 'image', label: 'Branding & cover' }, { v: 'props', icon: 'home', label: 'Properties' }, { v: 'summary', icon: 'edit-3', label: 'Summary layout' }, { v: 'build', icon: 'layers', label: 'Report building' }]
+const tabs = [{ v: 'client', icon: 'briefcase', label: 'Client' }, { v: 'brand', icon: 'image', label: 'Branding & cover' }, { v: 'props', icon: 'home', label: 'Properties' }, { v: 'summary', icon: 'edit-3', label: 'Summary layout' }, { v: 'build', icon: 'layers', label: 'Report building' }, { v: 'sync', icon: 'refresh-cw', label: 'Sync settings' }, { v: 'runs', icon: 'activity', label: 'Sync runs' }, { v: 'imports', icon: 'inbox', label: 'Import log' }]
+const SYNC = ['sync', 'runs', 'imports'], runFilter = ref('')
 const tab = ref('client'), doc = ref(null), sections = ref([]), saving = ref(false), mode = ref('merge'), imported = ref('')
 const DEFAULTS = [{ key: 'member', label: 'Member specific items', grouped: 0 }, { key: 'violation', label: 'Violations', grouped: 1 }, { key: 'legal', label: 'Legal', grouped: 1 }, { key: 'project', label: 'Projects', grouped: 1 }]
 async function load() {

@@ -1,0 +1,128 @@
+{
+ "actions": [],
+ "creation": "2026-12-14 20:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Lens Builder",
+ "name": "Lens Sync Settings",
+ "owner": "Administrator",
+ "modified": "2026-12-14 20:30:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "enabled",
+  "sync_via",
+  "email_account",
+  "accept_from",
+  "cb1",
+  "run_times",
+  "time_zone",
+  "keep_days",
+  "alert_emails",
+  "sb2",
+  "last_run",
+  "last_status"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Scheduled sync enabled",
+   "default": "1"
+  },
+  {
+   "fieldname": "sync_via",
+   "fieldtype": "Select",
+   "label": "Where reports arrive",
+   "options": "Email\nUpload only",
+   "default": "Email"
+  },
+  {
+   "fieldname": "email_account",
+   "fieldtype": "Link",
+   "label": "Incoming email account",
+   "options": "Email Account",
+   "description": "Leave empty to read every incoming account."
+  },
+  {
+   "fieldname": "accept_from",
+   "fieldtype": "Small Text",
+   "label": "Accept reports only from",
+   "description": "One address per line. Leave empty to use each client's senders."
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "run_times",
+   "fieldtype": "Data",
+   "label": "Run times",
+   "description": "24h, comma separated, in the time zone below. Empty: every 5 minutes."
+  },
+  {
+   "fieldname": "time_zone",
+   "fieldtype": "Data",
+   "label": "Time zone",
+   "default": "America/New_York"
+  },
+  {
+   "fieldname": "keep_days",
+   "fieldtype": "Int",
+   "label": "Keep logs for (days)",
+   "default": "90"
+  },
+  {
+   "fieldname": "alert_emails",
+   "fieldtype": "Small Text",
+   "label": "Send failed-run alerts to",
+   "description": "One email address per line."
+  },
+  {
+   "fieldname": "sb2",
+   "fieldtype": "Section Break",
+   "label": "Last run"
+  },
+  {
+   "fieldname": "last_run",
+   "fieldtype": "Datetime",
+   "label": "Last run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_status",
+   "fieldtype": "Data",
+   "label": "Last run status",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Lens Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Lens User",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1
+}

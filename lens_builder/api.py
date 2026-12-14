@@ -21,11 +21,12 @@ def _can(doctype: str, ptype: str = "read", doc=None):
 def run_pipeline_now() -> dict:
 	"""Run intake and report building immediately."""
 	frappe.only_for(["Lens Manager", "System Manager"])
-	from lens_builder import tasks
+	from lens_builder import sync_log, tasks
 
-	emails = tasks.sweep_mail()
-	tasks.retry_unmatched()
-	runs = tasks.assemble_runs()
+	with sync_log.sync_run("Manual"):
+		emails = tasks.sweep_mail()
+		tasks.retry_unmatched()
+		runs = tasks.assemble_runs()
 	return {"emails_processed": emails, "runs_updated": len(runs)}
 
 

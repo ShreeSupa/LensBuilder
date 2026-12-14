@@ -21,16 +21,17 @@
 import { onMounted, ref } from 'vue'
 import { Button, Dialog, FeatherIcon, FormControl, call } from 'frappe-ui'
 import { toast, errText } from '../store'
-const props = defineProps({ run: String })
+const props = defineProps({ run: String, group: String, period: String })
 const open = defineModel({ type: Boolean })
 const emit = defineEmits(['sent'])
 const d = ref(null), sending = ref(false)
-onMounted(async () => { try { d.value = await call('lens_builder.api.email_draft', { name: props.run }) } catch (e) { toast(errText(e)); open.value = false } })
+onMounted(async () => { try { d.value = props.group ? await call('lens_builder.api.group_email_draft', { group: props.group, period: props.period }) : await call('lens_builder.api.email_draft', { name: props.run }) } catch (e) { toast(errText(e)); open.value = false } })
 async function send() {
   sending.value = true
   try {
     const { to, cc, subject, message } = d.value
-    await call('lens_builder.api.email_report', { name: props.run, to, cc, subject, message })
+    if (props.group) await call('lens_builder.api.email_group_report', { group: props.group, period: props.period, to, cc, subject, message })
+    else await call('lens_builder.api.email_report', { name: props.run, to, cc, subject, message })
     toast('Report emailed'); emit('sent'); open.value = false
   } catch (e) { toast(errText(e)) } finally { sending.value = false }
 }

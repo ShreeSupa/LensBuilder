@@ -144,16 +144,12 @@ def _stamp(writer: PdfWriter, text_for, skip_first: int):
 		page.merge_page(PdfReader(io.BytesIO(buf.getvalue())).pages[0])
 
 
-def assemble(run) -> tuple[bytes, int, list[str]]:
-	"""Build the merged PDF for a Lens Report Run. Returns (pdf, pages, notes)."""
-	prop = frappe.get_doc("Lens Property", run.property)
-	client = frappe.get_doc("Lens Client", prop.client)
-	period = frappe.utils.getdate(run.period)
-	label = period.strftime("%B %Y")
-	notes = []
+def property_sections(run, prop, client, label) -> tuple[list[tuple[str, bytes]], set, set, list[str]]:
+	"""One property's sections in report order: (sections, manual, skipped, notes).
 
-	sections = []  # (title, pdf bytes)
-	have, manual = {}, set()
+	Sections hold every received file, the summary, and a placeholder for each report not yet received.
+	"""
+	notes, have, manual = [], {}, set()
 	skipped = set(run.skipped())
 	for item in run.items:
 		if (item.source_kind or "").startswith(("Written", "Edited")):
@@ -172,8 +168,7 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 		have[item.report_type] = _file_bytes(f.pdf_file)
 		if f.period_source == "Chosen by user":
 			manual.add(item.report_type)
-	# Cover and contents (if received) first, then the package in order.
-	# A report that has not arrived gets a placeholder page, so a preview shows the full report.
+	sections = []
 	order = ["Cover Page", "Table of Contents"] + [r["report_type"] for r in run.package()] + ["Additional Pages"]
 	for title in order:
 		if title in skipped:
@@ -182,7 +177,20 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 			sections.append((title, have[title]))
 		elif title not in ("Cover Page", "Table of Contents", "Additional Pages"):
 			sections.append((title, placeholder_pdf(title, label, prop)))
-			notes.append(f"{title}: not received yet, placeholder page added")
+			notes.append(f"{prop.property_code} {title}: not received yet, placeholder page added")
+	return sections, manual, skipped, notes
+
+
+def _pages(pdf: bytes) -> int:
+	return len(PdfReader(io.BytesIO(pdf)).pages)
+
+
+def assemble(run) -> tuple[bytes, int, list[str]]:
+	"""Build the merged PDF for a Lens Report Run. Returns (pdf, pages, notes)."""
+	prop = frappe.get_doc("Lens Property", run.property)
+	client = frappe.get_doc("Lens Client", prop.client)
+	label = frappe.utils.getdate(run.period).strftime("%B %Y")
+	sections, manual, skipped, notes = property_sections(run, prop, client, label)
 
 	# A cover or contents page the user loaded by hand replaces the generated one.
 	make_cover = client.generate_cover and "Cover Page" not in manual and "Cover Page" not in skipped
@@ -203,7 +211,7 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 		entries = []
 		for title, pdf in sections:
 			entries.append((title, page))
-			page += len(PdfReader(io.BytesIO(pdf)).pages)
+			page += _pages(pdf)
 		writer.append(PdfReader(io.BytesIO(toc_pdf(client, entries))))
 	for _, pdf in sections:
 		writer.append(PdfReader(io.BytesIO(pdf)))
@@ -215,3 +223,155 @@ def assemble(run) -> tuple[bytes, int, list[str]]:
 	out = io.BytesIO()
 	writer.write(out)
 	return out.getvalue(), total, notes
+
+
+# --- Combined report for a landlord with several properties ---
+
+
+def group_cover_pdf(client, submitted_to: list[str], entities: list[str], period_label: str) -> bytes:
+	"""Cover naming the landlord (Submitted to) and every property entity (For)."""
+	buf = io.BytesIO()
+	c = canvas.Canvas(buf, pagesize=letter)
+	_letterhead(c, client)
+	acc = _hex(client.accent_color)
+	c.setStrokeColor(acc)
+	c.setLineWidth(0.9)
+	c.line(72, H - 205, W - 72, H - 205)
+	c.line(72, H - 316, W - 72, H - 316)
+	c.setFillColor(colors.black)
+	c.setFont("Helvetica-Bold", 23)
+	c.drawCentredString(W / 2, H - 268, client.cover_title or "Management Report")
+	c.setFont("Helvetica", 15)
+	c.drawCentredString(W / 2, H - 395, period_label)
+	y = H - 450
+	c.setFont("Helvetica-Oblique", 10.5)
+	c.drawCentredString(W / 2, y, client.submit_label or "Submitted to:")
+	c.setFillColor(acc)
+	c.setFont("Helvetica-Bold", 16)
+	for line in submitted_to[:3]:
+		y -= 24
+		c.drawCentredString(W / 2, y, line)
+	y -= 34
+	c.setFillColor(colors.black)
+	c.setFont("Helvetica-Oblique", 10.5)
+	c.drawCentredString(W / 2, y, "For:")
+	c.setFillColor(acc)
+	size = 16 if len(entities) <= 4 else 13
+	step = 30 if len(entities) <= 4 else 22
+	c.setFont("Helvetica-Bold", size)
+	for line in entities[:8]:
+		y -= step
+		c.drawCentredString(W / 2, y, line)
+	footer = [l for l in (client.cover_footer or "").splitlines() if l.strip()]
+	if footer:
+		c.setStrokeColor(colors.grey)
+		c.setLineWidth(0.5)
+		c.line(72, 115, W - 72, 115)
+		c.setFillColor(colors.black)
+		c.setFont("Helvetica", 8.5)
+		for i, line in enumerate(footer[:4]):
+			c.drawCentredString(W / 2, 98 - i * 14, line.strip())
+	c.showPage()
+	c.save()
+	return buf.getvalue()
+
+
+def group_toc_pdf(client, groups: list[tuple[str, list[tuple[str, int]]]]) -> bytes:
+	"""Contents with one heading per property and its reports numbered underneath; runs onto more pages if needed."""
+	buf = io.BytesIO()
+	c = canvas.Canvas(buf, pagesize=letter)
+	acc = _hex(client.accent_color)
+
+	def start(first):
+		c.setFillColor(colors.black)
+		c.setFont("Helvetica-Bold", 17)
+		c.drawCentredString(W / 2, H - 90, "Table of Contents" if first else "Table of Contents (continued)")
+		c.setStrokeColor(acc)
+		c.setLineWidth(0.9)
+		c.line(72, H - 115, W - 72, H - 115)
+		return H - 150
+
+	y = start(True)
+	for heading, entries in groups:
+		if y - 34 - 21 * min(len(entries), 3) < 72:
+			c.showPage()
+			y = start(False)
+		c.setFillColor(acc)
+		c.setFont("Helvetica-Bold", 14)
+		c.drawCentredString(W / 2, y, heading)
+		y -= 30
+		for i, (name, page) in enumerate(entries):
+			if y < 72:
+				c.showPage()
+				y = start(False)
+			c.setFillColor(acc)
+			c.setFont("Helvetica-Bold", 10.5)
+			c.drawString(84, y, f"{i + 1}.")
+			c.setFillColor(colors.black)
+			c.setFont("Helvetica", 10.5)
+			c.drawString(102, y, name)
+			x0 = 108 + c.stringWidth(name, "Helvetica", 10.5)
+			x1 = W - 76 - c.stringWidth(str(page), "Helvetica", 10.5)
+			c.setFillColor(colors.grey)
+			x = x0
+			while x < x1:
+				c.drawString(x, y, ".")
+				x += 4.5
+			c.setFillColor(colors.black)
+			c.drawRightString(W - 72, y, str(page))
+			y -= 21
+		y -= 18
+	c.showPage()
+	c.save()
+	return buf.getvalue()
+
+
+def assemble_group(group, period) -> tuple[bytes, int, list[str], list[str]]:
+	"""One PDF for every property in a report group. Returns (pdf, pages, notes, missing)."""
+	from lens_builder.tasks import get_or_create_run
+
+	client = frappe.get_doc("Lens Client", group.client)
+	label = frappe.utils.getdate(period).strftime("%B %Y")
+	parts, notes, missing, entities = [], [], [], []
+	for row in group.properties:
+		prop = frappe.get_doc("Lens Property", row.property)
+		run = get_or_create_run(prop.name, period)
+		run.refresh_items()
+		sections, _manual, _skipped, n = property_sections(run, prop, client, label)
+		# The group has one cover and one contents page; each property's own are left out.
+		sections = [s for s in sections if s[0] not in ("Cover Page", "Table of Contents")]
+		name = (row.for_label or prop.cover_entity or prop.legal_name or prop.property_name).splitlines()[0].strip()
+		entities.append(name)
+		parts.append((name, sections))
+		notes += n
+		missing += [f"{prop.property_code}: {m}" for m in (run.missing_reports or "").splitlines() if m]
+
+	cover = group_cover_pdf(client, [l.strip() for l in (group.submitted_to or "").splitlines() if l.strip()], entities, label)
+
+	def toc_for(start_page):
+		page, groups = start_page, []
+		for name, sections in parts:
+			entries = []
+			for title, pdf in sections:
+				entries.append((title, page))
+				page += _pages(pdf)
+			groups.append((name, entries))
+		return group_toc_pdf(client, groups)
+
+	# The contents page count decides where the reports start, so lay it out twice.
+	toc = toc_for(2)
+	toc = toc_for(2 + _pages(toc))
+	writer = PdfWriter()
+	writer.append(PdfReader(io.BytesIO(cover)))
+	writer.append(PdfReader(io.BytesIO(toc)))
+	for _name, sections in parts:
+		for _title, pdf in sections:
+			writer.append(PdfReader(io.BytesIO(pdf)))
+	total = len(writer.pages)
+	if client.number_pages:
+		fmt = client.page_footer or "Page {n} of {total}"
+		_stamp(writer, lambda n: fmt.format(code=group.name, name=group.group_name, report=client.report_name, period=label, n=n, total=total), 1)
+	writer.add_metadata({"/Title": f"{group.group_name} {client.report_name} {label}", "/Author": client.client_name, "/Creator": "Lens Builder"})
+	out = io.BytesIO()
+	writer.write(out)
+	return out.getvalue(), total, notes, missing

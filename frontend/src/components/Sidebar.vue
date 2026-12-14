@@ -39,6 +39,7 @@ const links = [
   { to: '/properties', icon: 'home', label: 'Properties' },
   { to: '/inbox', icon: 'inbox', label: 'Inbox' },
   { to: '/runs', icon: 'file-text', label: 'Reports' },
+  { to: '/groups', icon: 'users', label: 'Landlord groups' },
   { to: '/report-types', icon: 'book-open', label: 'Report types' },
 ]
 const bottom = [{ to: '/settings', icon: 'settings', label: 'Settings' }, { to: '/help', icon: 'help-circle', label: 'Help' }]

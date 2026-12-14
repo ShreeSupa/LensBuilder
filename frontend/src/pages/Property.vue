@@ -24,7 +24,10 @@
       </div>
       <div class="flex-1 overflow-auto p-5">
         <SummaryEditor v-if="tab === 'summary'" :data="det.data" @changed="det.reload()" />
-        <ReportTab v-else-if="tab === 'report'" :data="det.data" @changed="det.reload()" />
+        <template v-else-if="tab === 'report'">
+          <p v-if="det.data.group" class="mb-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-800">This property goes out in the combined report for <router-link to="/groups" class="font-medium underline">{{ det.data.group }}</router-link>. Fix its files here, then build and send from Landlord groups.</p>
+          <ReportTab :data="det.data" @changed="det.reload()" />
+        </template>
         <PackageTab v-else-if="tab === 'package'" :data="det.data" @changed="det.reload()" />
         <InsuranceTab v-else-if="tab === 'insurance'" :data="det.data" @changed="det.reload()" />
       </div>

@@ -126,6 +126,7 @@ def property_detail(name: str, period: str | None = None) -> dict:
 		"items": items,
 		"runs": frappe.get_list("Lens Report Run", filters={"property": name}, fields=["name", "period", "status", "page_count", "output_file", "missing_reports", "built_on"], order_by="period desc", limit_page_length=12),
 		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log", "sent_to", "sent_on", "skipped_sections"], as_dict=True),
+		"group": frappe.db.get_value("Lens Report Group Property", {"property": name, "parenttype": "Lens Report Group"}, "parent"),
 		"run_items": frappe.get_all("Lens Run Item", filters={"parenttype": "Lens Report Run", "parent": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}) or ""}, fields=["report_type", "inbound_file", "source_kind", "pages"], order_by="idx asc"),
 		"files": frappe.get_list("Lens Inbound File", filters={"property": name, "period": p}, fields=["name", "file_name", "file_type", "report_type", "status", "pages", "received_on", "sender", "pdf_file"], order_by="received_on desc"),
 	}
@@ -598,3 +599,131 @@ def replace_section(property: str, period: str, report_type: str, file_name: str
 	doc.save()
 	_refresh_run(property, _period(period), create=True)
 	return doc.name
+
+
+# --- Report groups: one combined report for a landlord with several properties ---
+
+
+def _group_report(group: str, period) -> dict:
+	return frappe.db.get_value("Lens Group Report", {"report_group": group, "period": period}, ["name", "status", "page_count", "output_file", "built_on", "missing_reports", "sent_to", "sent_on"], as_dict=True) or {}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def groups(client: str, period: str | None = None) -> list[dict]:
+	"""Every report group of the client, with each property's status for the month."""
+	_can("Lens Report Group")
+	p = _period(period)
+	out = []
+	for g in frappe.get_list("Lens Report Group", filters={"client": client}, fields=["name", "group_name", "submitted_to", "send_to", "cc", "active"], order_by="group_name asc"):
+		doc = frappe.get_doc("Lens Report Group", g.name)
+		members = []
+		for row in doc.properties:
+			prop = frappe.db.get_value("Lens Property", row.property, ["name", "property_code", "property_name"], as_dict=True) or {}
+			run = frappe.db.get_value("Lens Report Run", {"property": row.property, "period": p}, ["status", "missing_reports"], as_dict=True) or {}
+			members.append({**prop, "for_label": row.for_label, "run_status": run.get("status") or "Not started", "missing": [m for m in (run.get("missing_reports") or "").splitlines() if m]})
+		out.append({**g, "properties": members, "report": _group_report(g.name, p)})
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def save_group(values: dict, name: str | None = None) -> str:
+	"""Create or update a report group."""
+	if name:
+		doc = frappe.get_doc("Lens Report Group", name)
+		doc.check_permission("write")
+	else:
+		_can("Lens Report Group", "create")
+		doc = frappe.new_doc("Lens Report Group")
+	for k in ("group_name", "client", "submitted_to", "send_to", "cc", "active"):
+		if k in values:
+			doc.set(k, values[k])
+	if "properties" in values:
+		doc.set("properties", [{"property": r.get("property"), "for_label": r.get("for_label")} for r in values["properties"] if r.get("property")])
+	doc.save()
+	return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+def build_group(group: str, period: str) -> dict:
+	"""Build the combined report for a group and month."""
+	from frappe.utils.file_manager import save_file
+
+	from lens_builder.merge import assemble_group
+
+	doc = frappe.get_doc("Lens Report Group", group)
+	doc.check_permission("read")
+	_can("Lens Group Report", "create")
+	p = _period(period)
+	name = frappe.db.get_value("Lens Group Report", {"report_group": group, "period": p})
+	rep = frappe.get_doc("Lens Group Report", name) if name else frappe.get_doc({"doctype": "Lens Group Report", "report_group": group, "period": p}).insert()
+	try:
+		pdf, pages, notes, missing = assemble_group(doc, p)
+	except Exception:
+		rep.status, rep.build_log = "Error", frappe.get_traceback()
+		rep.save()
+		raise
+	client = frappe.get_doc("Lens Client", doc.client)
+	label = getdate(p).strftime("%B %Y")
+	fname = f"{doc.group_name} {client.report_name or 'Management Report'} - {label}.pdf"
+	rep.output_file = save_file(fname, pdf, rep.doctype, rep.name, is_private=1).file_url
+	rep.page_count, rep.built_on, rep.status = pages, frappe.utils.now_datetime(), "Built"
+	rep.missing_reports = "\n".join(missing)
+	rep.build_log = "\n".join(notes)
+	rep.save()
+	return _group_report(group, p)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def group_email_draft(group: str, period: str) -> dict:
+	doc = frappe.get_doc("Lens Report Group", group)
+	doc.check_permission("read")
+	client = frappe.get_doc("Lens Client", doc.client)
+	p = _period(period)
+	rep = _group_report(group, p)
+	label = getdate(p).strftime("%B %Y")
+	title = client.cover_title or "Management Report"
+	return {
+		"to": ", ".join(_emails(doc.send_to)), "cc": ", ".join(_emails(doc.cc)),
+		"subject": f"{doc.group_name} – {title} – {label}",
+		"message": f"Hello,\n\nPlease find attached the {title.lower()} for {label}.\n\nKind regards,\n{client.client_name}",
+		"attachment": (rep.get("output_file") or "").rsplit("/", 1)[-1], "pages": rep.get("page_count"),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def email_group_report(group: str, period: str, to: str, subject: str, message: str, cc: str | None = None) -> dict:
+	"""Email the combined report and mark it, and each property's month, as sent."""
+	from frappe.utils import validate_email_address
+
+	from lens_builder.merge import _file_bytes
+
+	doc = frappe.get_doc("Lens Report Group", group)
+	doc.check_permission("read")
+	p = _period(period)
+	name = frappe.db.get_value("Lens Group Report", {"report_group": group, "period": p})
+	if not name:
+		frappe.throw(_("Build the combined report before sending it."))
+	rep = frappe.get_doc("Lens Group Report", name)
+	rep.check_permission("write")
+	if not rep.output_file:
+		frappe.throw(_("Build the combined report before sending it."))
+	recipients, copies = _emails(to), _emails(cc)
+	if not recipients:
+		frappe.throw(_("Add at least one recipient."))
+	for e in recipients + copies:
+		if not validate_email_address(e):
+			frappe.throw(_("{0} is not a valid email address.").format(e))
+	frappe.sendmail(
+		recipients=recipients, cc=copies, subject=subject,
+		message=frappe.utils.escape_html(message).replace("\n", "<br>"),
+		attachments=[{"fname": rep.output_file.rsplit("/", 1)[-1], "fcontent": _file_bytes(rep.output_file)}],
+		reference_doctype="Lens Group Report", reference_name=rep.name, now=True,
+	)
+	now, sent_to = frappe.utils.now_datetime(), ", ".join(recipients + copies)
+	rep.update({"status": "Sent", "sent_to": sent_to, "sent_on": now, "sent_by": frappe.session.user})
+	rep.save()
+	for row in doc.properties:
+		run = frappe.db.get_value("Lens Report Run", {"property": row.property, "period": p})
+		if run:
+			frappe.db.set_value("Lens Report Run", run, {"status": "Sent", "sent_to": sent_to, "sent_on": now, "sent_by": frappe.session.user})
+	return _group_report(group, p)

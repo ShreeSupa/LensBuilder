@@ -123,8 +123,13 @@ def property_candidates(file_name: str, clients: list[str] | None = None) -> lis
 	return found
 
 
+# Report names that contain words which are also property codes (Cash_Flow vs the FLOW property).
+REPORT_WORDS = re.compile(r"cash[_\s.\-]*flow", re.I)
+
+
 def _properties_in(stem: str, filters: dict) -> list[str]:
 	hits = []
+	stem = REPORT_WORDS.sub(" ", stem)
 	for row in frappe.get_all("Lens Property", filters=filters, fields=["name", "property_code", "secondary_codes"]):
 		best = 0
 		for code in property_codes(row):

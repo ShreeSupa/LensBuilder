@@ -166,3 +166,11 @@ class TestLensPipeline(IntegrationTestCase):
 		doc.secondary_codes = "WP"
 		doc.save()
 		self.assertEqual(frappe.db.get_value("Lens Property", "WP", "property_code"), "windsorp")
+
+	def test_cash_flow_in_a_file_name_is_not_the_flow_property(self):
+		from lens_builder import classify
+
+		if not frappe.db.exists("Lens Property", "FLOW"):
+			self.skipTest("no FLOW property in the test data")
+		self.assertEqual(classify.detect_property("Cash_Flow_wp_Cash.pdf"), "WP")
+		self.assertEqual(classify.detect_property("Cash_Flow_flow_Cash.pdf"), "FLOW")

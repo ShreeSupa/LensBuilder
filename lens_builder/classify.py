@@ -125,14 +125,26 @@ def property_candidates(file_name: str, clients: list[str] | None = None) -> lis
 
 def _properties_in(stem: str, filters: dict) -> list[str]:
 	hits = []
-	for row in frappe.get_all("Lens Property", filters=filters, fields=["name", "property_code"]):
-		code = (row.property_code or "").strip()
-		if not code:
-			continue
-		code_re = re.escape(code.lower()).replace(r"\-", "[-_ ]?")
-		if re.search(rf"(^|[_\s.\-]){code_re}([_\s.\-]|$)", stem.lower()):
-			hits.append((len(code), row.name))
+	for row in frappe.get_all("Lens Property", filters=filters, fields=["name", "property_code", "secondary_codes"]):
+		best = 0
+		for code in property_codes(row):
+			code_re = re.escape(code.lower()).replace(r"\-", "[-_ ]?")
+			if re.search(rf"(^|[_\s.\-]){code_re}([_\s.\-]|$)", stem.lower()):
+				best = max(best, len(code))
+		if best:
+			hits.append((best, row.name))
 	return [name for _, name in sorted(hits, reverse=True)]
+
+
+def property_codes(row) -> list[str]:
+	"""The main code, then any secondary codes (one per line or comma-separated)."""
+	codes = [(row.get("property_code") or "").strip()] + re.split(r"[\n,;]+", row.get("secondary_codes") or "")
+	seen, out = set(), []
+	for c in (c.strip() for c in codes):
+		if c and c.lower() not in seen:
+			seen.add(c.lower())
+			out.append(c)
+	return out
 
 
 def detect_report_type(file_name: str, property_name: str | None) -> str | None:

@@ -6,7 +6,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, get_first_day, getdate, nowdate
 
-PROPERTY_FIELDS = {"property_name", "legal_name", "cover_entity", "address", "send_to", "cc", "run_day", "delivery", "send_as_excel", "active"}
+PROPERTY_FIELDS = {"property_code", "secondary_codes", "property_name", "legal_name", "cover_entity", "address", "send_to", "cc", "run_day", "delivery", "send_as_excel", "active"}
 
 
 def _period(period: str | None):

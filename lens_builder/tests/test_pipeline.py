@@ -151,3 +151,11 @@ class TestLensPipeline(IntegrationTestCase):
 		self.assertEqual(rows["Balance_Sheet_wp_Cash.pdf"].status, "Error")
 		self.assertIn("damaged", rows["Balance_Sheet_wp_Cash.pdf"].match_note)
 		self.assertNotEqual(rows["Cash_Flow_wp_Cash.csv"].status, "Error")
+
+	def test_secondary_codes_match_too(self):
+		from lens_builder import classify
+
+		frappe.db.set_value("Lens Property", "WP", {"property_code": "windsorp", "secondary_codes": "wp\nwp-old"})
+		self.assertEqual(classify.detect_property("Balance_Sheet_windsorp_Cash.pdf"), "WP")
+		self.assertEqual(classify.detect_property("Balance_Sheet_wp_Cash.pdf"), "WP")
+		self.assertEqual(classify.detect_property("Bank_Register_wp-old.pdf"), "WP")

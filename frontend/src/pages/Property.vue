@@ -70,7 +70,7 @@ const initials = computed(() => (P.value?.property_name || '').split(/\s+/).slic
 const form = reactive({})
 watch(P, (p) => { if (p) for (const f of panel.flatMap((g) => g.fields)) form[f.k] = p[f.k] || '' }, { immediate: true })
 const panel = [
-  { title: 'Details', fields: [{ k: 'property_name', label: 'Name' }, { k: 'legal_name', label: 'Legal name', ph: 'Summary title' }, { k: 'cover_entity', label: 'Cover “to”', area: 1, ph: 'Owner or association' }, { k: 'address', label: 'Address', area: 1, ph: 'Add address…' }] },
+  { title: 'Details', fields: [{ k: 'property_name', label: 'Name' }, { k: 'property_code', label: 'Yardi code' }, { k: 'secondary_codes', label: 'Other codes', area: 1, ph: 'Old or other codes, one per line' }, { k: 'legal_name', label: 'Legal name', ph: 'Summary title' }, { k: 'cover_entity', label: 'Cover “to”', area: 1, ph: 'Owner or association' }, { k: 'address', label: 'Address', area: 1, ph: 'Add address…' }] },
   { title: 'Recipients', fields: [{ k: 'send_to', label: 'Send to', ph: 'Add email…' }, { k: 'cc', label: 'Cc', ph: 'Add email…' }] },
 ]
 async function saveField(k) {

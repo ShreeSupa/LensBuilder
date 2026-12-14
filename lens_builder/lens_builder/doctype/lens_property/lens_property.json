@@ -7,6 +7,7 @@
  "field_order": [
   "client",
   "property_code",
+  "secondary_codes",
   "property_name",
   "cb1",
   "legal_name",
@@ -42,6 +43,12 @@
    "reqd": 1,
    "unique": 1,
    "in_list_view": 1
+  },
+  {
+   "fieldname": "secondary_codes",
+   "fieldtype": "Small Text",
+   "label": "Secondary codes",
+   "description": "Other codes this property goes by in Yardi file names, one per line. Files match the main code or any of these."
   },
   {
    "fieldname": "property_name",
@@ -148,7 +155,7 @@
  "index_web_pages_for_search": 0,
  "istable": 0,
  "links": [],
- "modified": "2026-12-10 10:00:00.000000",
+ "modified": "2026-12-14 17:30:00.000000",
  "modified_by": "Administrator",
  "module": "Lens Builder",
  "name": "Lens Property",

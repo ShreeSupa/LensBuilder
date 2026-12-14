@@ -93,7 +93,41 @@ def dashboard(client: str, period: str | None = None) -> dict:
 		"unmatched": unmatched,
 		"files_this_period": received,
 		"flags": flags,
+		**_dashboard_bi(client, p, props),
 	}
+
+
+def _dashboard_bi(client: str, p, props: list) -> dict:
+	"""Figures for the BI view: six-month trend, per-property completeness, missing reports."""
+	from frappe.utils import add_months
+
+	months = [add_months(p, -i) for i in range(5, -1, -1)]
+	can_files = frappe.has_permission("Lens Inbound File")
+	have = {}
+	if can_files:
+		for r in frappe.get_all(
+			"Lens Inbound File",
+			filters={"client": client, "period": p, "status": ["in", ["Matched", "Used"]]},
+			fields=["property", "report_type"],
+			distinct=True,
+		):
+			have.setdefault(r.property, set()).add(r.report_type)
+	trend = []
+	for m in months:
+		files = frappe.db.count("Lens Inbound File", {"client": client, "period": m}) if can_files else 0
+		runs = Counter(frappe.get_all("Lens Report Run", filters={"client": client, "period": m}, pluck="status"))
+		trend.append({"period": str(m), "files": files, "sent": runs.get("Sent", 0), "built": runs.get("Built", 0)})
+	complete, missing = [], []
+	for x in props:
+		if not x.package:
+			continue
+		got = have.get(x.name, set())
+		need = [r for r in x.package if r not in got]
+		complete.append({"name": x.name, "property_name": x.property_name, "property_code": x.property_code, "have": len(x.package) - len(need), "need": len(x.package), "status": (x.run or {}).get("status")})
+		if (x.run or {}).get("status") != "Sent":
+			missing += [{"property": x.name, "property_name": x.property_name, "report": r} for r in need]
+	complete.sort(key=lambda c: (c["have"] / c["need"], c["property_name"] or ""))
+	return {"trend": trend, "complete": complete, "missing": missing[:200], "missing_by_report": Counter(m["report"] for m in missing).most_common(8)}
 
 
 @frappe.whitelist(methods=["GET", "POST"])

@@ -1,0 +1,1 @@
+import{A as t,O as s,a3 as a,a4 as i}from"./index-ZQLPnfeK.js";const c=t({__name:"InsertLink",props:{editor:{}},setup(o){const e=o;function n(){e.editor.commands.openLinkEditor()}return(r,p)=>s(r.$slots,"default",a(i({onClick:n})))}});export{c as default};

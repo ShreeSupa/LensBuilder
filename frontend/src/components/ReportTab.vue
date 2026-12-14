@@ -24,13 +24,26 @@
     <SendEmailDialog v-if="sendOpen" v-model="sendOpen" :run="R.name" @sent="emit('changed')" />
     <p v-if="R?.missing_reports" class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Waiting for: {{ R.missing_reports.split('\n').join(', ') }}. You can still build and preview it now; each missing report gets a placeholder page until it arrives.</p>
     <p v-if="!R" class="text-gray-600">Files from {{ data.client.accounting_system }} for this month are filed here automatically. You can also add a zip or individual files.</p>
+    <p v-if="(data.unconfirmed || []).length" class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Several files arrived for {{ data.unconfirmed.join(', ') }}. They are all included in order. Check the list under each one and press Confirm, or take out the ones that don't belong.</p>
     <table class="tbl w-full">
       <thead><tr><th class="w-8">#</th><th>Section</th><th>Source</th><th class="!text-right">Pages</th><th class="w-24"></th></tr></thead>
       <tbody>
         <tr v-for="(row, i) in rows" :key="row.report_type">
           <td class="text-gray-500">{{ i + 1 }}</td>
           <td class="font-medium">{{ row.report_type }}</td>
-          <td><Pill :value="row.state" :class="row.cls" /> <span class="ml-1 text-sm text-gray-600">{{ row.note }}</span></td>
+          <td>
+            <Pill :value="row.state" :class="row.cls" /> <span class="ml-1 text-sm text-gray-600">{{ row.note }}</span>
+            <span v-if="row.files.length > 1 && row.needsConfirm" class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">{{ row.files.length }} files – check</span>
+            <span v-else-if="row.files.length > 1" class="ml-2 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">{{ row.files.length }} files – confirmed</span>
+            <ol v-if="row.files.length > 1" class="mt-1.5 space-y-0.5 text-sm text-gray-600">
+              <li v-for="(f, k) in row.files" :key="f.name" class="flex items-center gap-2">
+                <span class="w-4 text-right text-gray-400">{{ k + 1 }}.</span>
+                <a v-if="f.pdf_file" :href="f.pdf_file" target="_blank" class="hover:underline">{{ f.file_name }}</a><span v-else>{{ f.file_name }}</span>
+                <span class="text-gray-400">{{ f.pages ? f.pages + ' pp' : '' }}</span>
+                <button class="text-gray-400 hover:text-red-600" :title="`Take ${f.file_name} out of ${row.report_type}`" @click="removeOne(f)"><FeatherIcon name="x" class="h-3.5 w-3.5" /></button>
+              </li>
+            </ol>
+          </td>
           <td class="text-right tabular-nums">{{ row.pages || '' }}</td>
           <td class="text-right">
             <div class="flex items-center justify-end gap-1">
@@ -38,7 +51,11 @@
                 <FileUploader :file-types="ACCEPT" :upload-args="{ private: true }" @success="(f) => replace(row.report_type, f)">
                   <template #default="{ openFileSelector, uploading }"><Button size="sm" variant="ghost" :loading="uploading" :title="`Load your own file for ${row.report_type} (PDF, Word, Excel or CSV)`" @click="openFileSelector()"><template #prefix><FeatherIcon :name="row.hasFile ? 'refresh-cw' : 'plus'" class="h-3.5 w-3.5" /></template>{{ row.hasFile ? 'Replace' : row.generated ? 'Use own file' : 'Add file' }}</Button></template>
                 </FileUploader>
-                <Button v-if="row.removable" size="sm" variant="ghost" :title="`Remove this file from ${row.report_type}`" @click="section(row.report_type, 'remove', `${row.report_type}: file removed`)"><FeatherIcon name="x" class="h-3.5 w-3.5" /></Button>
+                <FileUploader v-if="row.hasFile" :file-types="ACCEPT" :upload-args="{ private: true }" @success="(f) => replace(row.report_type, f, 'add')">
+                  <template #default="{ openFileSelector, uploading }"><Button size="sm" variant="ghost" :loading="uploading" :title="`Add another file to ${row.report_type}, keeping the ones already there`" @click="openFileSelector()"><template #prefix><FeatherIcon name="plus" class="h-3.5 w-3.5" /></template>Add another</Button></template>
+                </FileUploader>
+                <Button v-if="row.needsConfirm" size="sm" variant="ghost" class="!text-amber-700" :title="`All ${row.files.length} files belong in ${row.report_type}`" @click="confirm(row)"><template #prefix><FeatherIcon name="check" class="h-3.5 w-3.5" /></template>Confirm</Button>
+                <Button v-if="row.removable" size="sm" variant="ghost" :title="`Remove ${row.files.length > 1 ? 'all files' : 'this file'} from ${row.report_type}`" @click="section(row.report_type, 'remove', `${row.report_type}: file removed`)"><FeatherIcon name="x" class="h-3.5 w-3.5" /></Button>
               </template>
               <Button size="sm" variant="ghost" @click="section(row.report_type, row.skipped ? 'include' : 'skip', row.skipped ? `${row.report_type} included` : `${row.report_type} skipped this month`)">{{ row.skipped ? 'Include' : 'Skip' }}</Button>
             </div>
@@ -90,13 +107,17 @@ const sectionNames = computed(() => ['Cover Page', 'Table of Contents', ...props
 const unmatched = computed(() => (props.data.files || []).filter((f) => f.status === 'Unmatched'))
 const fileName = (id) => (props.data.files || []).find((f) => f.name === id)?.file_name
 const rows = computed(() => {
-  const items = Object.fromEntries((props.data.run_items || []).map((i) => [i.report_type, i]))
+  const byType = {}
+  for (const i of props.data.run_items || []) (byType[i.report_type] ||= []).push(i)
+  const items = Object.fromEntries(Object.entries(byType).map(([t, list]) => [t, { ...list[0], pages: list.reduce((n, x) => n + (x.pages || 0), 0) || list[0].pages }]))
   const pkg = sectionNames.value.filter((t) => t !== 'Additional Pages' || items[t] || skippedSet.value.has(t))
   return pkg.map((t) => {
-    if (skippedSet.value.has(t)) return { report_type: t, state: 'Skipped', note: 'Left out of this month', skipped: true }
+    if (skippedSet.value.has(t)) return { report_type: t, state: 'Skipped', note: 'Left out of this month', skipped: true, files: [] }
     const it = items[t], r = rowFor(t, it)
     const hasFile = !!it?.inbound_file
-    return { ...r, hasFile, generated: !hasFile && ['Cover Page', 'Table of Contents'].includes(t), removable: hasFile, note: hasFile && fileName(it.inbound_file) ? `${r.note} · ${fileName(it.inbound_file)}` : r.note }
+    const files = (byType[t] || []).filter((x) => x.inbound_file).map((x) => ({ name: x.inbound_file, pages: x.pages, ...((props.data.files || []).find((f) => f.name === x.inbound_file) || { file_name: x.inbound_file }) }))
+    const needsConfirm = (props.data.unconfirmed || []).includes(t)
+    return { ...r, files, needsConfirm, hasFile, generated: !hasFile && ['Cover Page', 'Table of Contents'].includes(t), removable: hasFile, note: files.length > 1 ? r.note : hasFile && fileName(it.inbound_file) ? `${r.note} · ${fileName(it.inbound_file)}` : r.note }
   })
 })
 async function section(reportType, action, msg) {
@@ -114,11 +135,17 @@ function rowFor(t, it) {
     return { report_type: t, state: 'Matched', note: it.source_kind === 'PDF' ? 'PDF' : `${it.source_kind} converted to PDF`, pages: it.pages }
   }
 }
-async function replace(reportType, file) {
+async function replace(reportType, file, mode = 'replace') {
   try {
-    await call('lens_builder.api.replace_section', { property: props.data.property.name, period: props.data.period, report_type: reportType, file_name: file.name })
-    toast(`${reportType} replaced. Rebuild to update the PDF.`); emit('changed')
+    await call('lens_builder.api.replace_section', { property: props.data.property.name, period: props.data.period, report_type: reportType, file_name: file.name, mode })
+    toast(`${reportType}: ${mode === 'add' ? 'file added' : 'replaced'}. Rebuild to update the PDF.`); emit('changed')
   } catch (e) { toast(errText(e)) }
+}
+async function removeOne(f) {
+  try { await call('lens_builder.api.remove_file', { name: f.name }); toast(`${f.file_name} taken out. Rebuild to update the PDF.`); emit('changed') } catch (e) { toast(errText(e)) }
+}
+async function confirm(row) {
+  try { await call('lens_builder.api.confirm_section', { property: props.data.property.name, period: props.data.period, report_type: row.report_type }); toast(`${row.report_type}: ${row.files.length} files confirmed`); emit('changed') } catch (e) { toast(errText(e)) }
 }
 async function act(action, msg) {
   busy.value = true

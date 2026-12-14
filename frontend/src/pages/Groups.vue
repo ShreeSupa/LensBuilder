@@ -26,7 +26,7 @@
             <td><router-link :to="'/properties/' + encodeURIComponent(p.name)" class="font-medium hover:underline">{{ p.property_name }}</router-link></td>
             <td class="text-sm text-gray-600">{{ p.for_label || '—' }}</td>
             <td><Pill :value="p.run_status" /></td>
-            <td class="text-sm text-gray-600">{{ p.missing.join(', ') || '—' }}</td>
+            <td class="text-sm text-gray-600">{{ p.missing.join(', ') || '—' }}<span v-if="p.to_confirm.length" class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Check: {{ p.to_confirm.join(', ') }}</span></td>
           </tr>
         </tbody>
       </table>

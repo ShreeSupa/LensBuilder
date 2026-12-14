@@ -125,7 +125,8 @@ def property_detail(name: str, period: str | None = None) -> dict:
 		"summary": summary,
 		"items": items,
 		"runs": frappe.get_list("Lens Report Run", filters={"property": name}, fields=["name", "period", "status", "page_count", "output_file", "missing_reports", "built_on"], order_by="period desc", limit_page_length=12),
-		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log", "sent_to", "sent_on", "skipped_sections"], as_dict=True),
+		"run": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}, ["name", "status", "page_count", "output_file", "missing_reports", "built_on", "build_log", "sent_to", "sent_on", "skipped_sections", "confirmed_sections"], as_dict=True),
+		"unconfirmed": _unconfirmed(name, p),
 		"group": frappe.db.get_value("Lens Report Group Property", {"property": name, "parenttype": "Lens Report Group"}, "parent"),
 		"run_items": frappe.get_all("Lens Run Item", filters={"parenttype": "Lens Report Run", "parent": frappe.db.get_value("Lens Report Run", {"property": name, "period": p}) or ""}, fields=["report_type", "inbound_file", "source_kind", "pages"], order_by="idx asc"),
 		"files": frappe.get_list("Lens Inbound File", filters={"property": name, "period": p}, fields=["name", "file_name", "file_type", "report_type", "status", "pages", "received_on", "sender", "pdf_file"], order_by="received_on desc"),
@@ -579,10 +580,13 @@ def section_action(property: str, period: str, report_type: str, action: str) ->
 
 
 @frappe.whitelist(methods=["POST"])
-def replace_section(property: str, period: str, report_type: str, file_name: str) -> str:
-	"""Use your own PDF or Word file for one section of the report (also 'Additional Pages')."""
+def replace_section(property: str, period: str, report_type: str, file_name: str, mode: str = "replace") -> str:
+	"""Use your own file for one section ('replace'), or add it next to the files already there ('add')."""
 	_can("Lens Inbound File", "create")
 	frappe.get_doc("Lens Property", property).check_permission("write")
+	if mode == "replace":
+		for old in frappe.get_all("Lens Inbound File", filters={"property": property, "period": _period(period), "report_type": report_type, "status": ["in", ["Matched", "Used"]]}, pluck="name"):
+			frappe.db.set_value("Lens Inbound File", old, {"status": "Ignored", "match_note": _("Replaced by a file loaded by {0}").format(frappe.session.user)})
 	from frappe.utils.file_manager import save_file
 
 	pdf, source = _uploaded_pdf(file_name)
@@ -599,6 +603,37 @@ def replace_section(property: str, period: str, report_type: str, file_name: str
 	doc.save()
 	_refresh_run(property, _period(period), create=True)
 	return doc.name
+
+
+def _unconfirmed(prop: str, period) -> list[str]:
+	run = frappe.db.get_value("Lens Report Run", {"property": prop, "period": period})
+	return frappe.get_doc("Lens Report Run", run).unconfirmed() if run else []
+
+
+@frappe.whitelist(methods=["POST"])
+def remove_file(name: str) -> dict:
+	"""Take one file out of its section (the other files in the section stay)."""
+	doc = frappe.get_doc("Lens Inbound File", name)
+	doc.check_permission("write")
+	doc.db_set({"status": "Ignored", "match_note": _("Removed from the report by {0}").format(frappe.session.user)})
+	_refresh_run(doc.property, doc.period, create=True)
+	return {"ok": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def confirm_section(property: str, period: str, report_type: str) -> dict:
+	"""Record that the files in a section with several files are all meant to be there."""
+	from lens_builder.lens_builder.doctype.lens_report_run.lens_report_run import section_key
+	from lens_builder.tasks import get_or_create_run
+
+	run = get_or_create_run(property, _period(period))
+	run.check_permission("write")
+	names = [i.inbound_file for i in run.items if i.report_type == report_type and i.inbound_file]
+	lines = [l for l in (run.confirmed_sections or "").splitlines() if l and not l.startswith(report_type + ": ")]
+	lines.append(section_key(report_type, names))
+	run.confirmed_sections = "\n".join(lines)
+	run.save()
+	return {"report_type": report_type, "files": len(names)}
 
 
 # --- Report groups: one combined report for a landlord with several properties ---
@@ -620,7 +655,7 @@ def groups(client: str, period: str | None = None) -> list[dict]:
 		for row in doc.properties:
 			prop = frappe.db.get_value("Lens Property", row.property, ["name", "property_code", "property_name"], as_dict=True) or {}
 			run = frappe.db.get_value("Lens Report Run", {"property": row.property, "period": p}, ["status", "missing_reports"], as_dict=True) or {}
-			members.append({**prop, "for_label": row.for_label, "run_status": run.get("status") or "Not started", "missing": [m for m in (run.get("missing_reports") or "").splitlines() if m]})
+			members.append({**prop, "for_label": row.for_label, "run_status": run.get("status") or "Not started", "missing": [m for m in (run.get("missing_reports") or "").splitlines() if m], "to_confirm": _unconfirmed(row.property, p)})
 		out.append({**g, "properties": members, "report": _group_report(g.name, p)})
 	return out
 

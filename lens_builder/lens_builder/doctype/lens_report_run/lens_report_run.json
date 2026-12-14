@@ -19,6 +19,7 @@
   "sb_log",
   "build_log",
   "skipped_sections",
+  "confirmed_sections",
   "sb_sent",
   "sent_to",
   "sent_on",
@@ -116,6 +117,13 @@
    "description": "Sections left out of this month's report, one per line."
   },
   {
+   "fieldname": "confirmed_sections",
+   "fieldtype": "Small Text",
+   "label": "Confirmed sections",
+   "read_only": 1,
+   "description": "Sections with several files that someone checked, with the files they saw."
+  },
+  {
    "fieldname": "sb_sent",
    "fieldtype": "Section Break",
    "label": "Sent"
@@ -143,7 +151,7 @@
  "index_web_pages_for_search": 0,
  "istable": 0,
  "links": [],
- "modified": "2026-12-10 22:10:00.000000",
+ "modified": "2026-12-14 19:30:00.000000",
  "modified_by": "Administrator",
  "module": "Lens Builder",
  "name": "Lens Report Run",

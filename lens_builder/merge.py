@@ -165,7 +165,9 @@ def property_sections(run, prop, client, label) -> tuple[list[tuple[str, bytes]]
 		if not f or not f.pdf_file:
 			notes.append(f"{item.report_type}: no PDF available")
 			continue
-		have[item.report_type] = _file_bytes(f.pdf_file)
+		pdf = _file_bytes(f.pdf_file)
+		# Several files in one section (e.g. a Bank Register per account) are joined in order.
+		have[item.report_type] = _join(have[item.report_type], pdf) if item.report_type in have else pdf
 		if f.period_source == "Chosen by user":
 			manual.add(item.report_type)
 	sections = []
@@ -179,6 +181,15 @@ def property_sections(run, prop, client, label) -> tuple[list[tuple[str, bytes]]
 			sections.append((title, placeholder_pdf(title, label, prop)))
 			notes.append(f"{prop.property_code} {title}: not received yet, placeholder page added")
 	return sections, manual, skipped, notes
+
+
+def _join(a: bytes, b: bytes) -> bytes:
+	w = PdfWriter()
+	w.append(PdfReader(io.BytesIO(a)))
+	w.append(PdfReader(io.BytesIO(b)))
+	out = io.BytesIO()
+	w.write(out)
+	return out.getvalue()
 
 
 def _pages(pdf: bytes) -> int:

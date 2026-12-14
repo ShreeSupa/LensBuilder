@@ -1,3 +1,4 @@
+import re
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -18,6 +19,15 @@ class LensReportRun(Document):
 			order_by="idx asc",
 		)
 
+	def unconfirmed(self) -> list[str]:
+		"""Sections holding several files that nobody has confirmed for this set of files yet."""
+		files = {}
+		for i in self.items:
+			if i.inbound_file:
+				files.setdefault(i.report_type, []).append(i.inbound_file)
+		done = set((self.confirmed_sections or "").splitlines())
+		return [t for t, names in files.items() if len(names) > 1 and section_key(t, names) not in done]
+
 	def skipped(self) -> list[str]:
 		return [x.strip() for x in (self.skipped_sections or "").split("\n") if x.strip()]
 
@@ -26,7 +36,7 @@ class LensReportRun(Document):
 		files = frappe.get_all(
 			"Lens Inbound File",
 			filters={"property": self.property, "period": self.period, "status": ["in", ["Matched", "Used"]]},
-			fields=["name", "report_type", "file_type", "pages", "period_source"],
+			fields=["name", "report_type", "file_type", "pages", "period_source", "file_name", "received_on", "creation"],
 			order_by="received_on desc, creation desc",
 		)
 		skipped = set(self.skipped())
@@ -34,9 +44,14 @@ class LensReportRun(Document):
 		generated = {t for t, on in (("Cover Page", client.get("generate_cover")), ("Table of Contents", client.get("generate_toc"))) if on}
 		# When Lens Builder makes the cover or contents, only a file the user loaded by hand replaces it.
 		files = [f for f in files if f.report_type not in generated or f.period_source == "Chosen by user"]
-		newest = {}
+		# A section can hold several files (e.g. one Bank Register per bank account): keep them all,
+		# Yardi's in file-name order (Bank_Register, Bank_Register_2, ...), then files added by hand.
+		by_type = {}
 		for f in files:
-			newest.setdefault(f.report_type, f)
+			by_type.setdefault(f.report_type, []).append(f)
+		for t, fs in by_type.items():
+			fs.sort(key=lambda f: (f.period_source == "Chosen by user", _natural(f.file_name), str(f.creation)))
+		newest = {t: fs[0] for t, fs in by_type.items()}
 		before = [(i.report_type, i.inbound_file, i.source_kind) for i in self.items]
 		self.items = []
 		missing = []
@@ -56,7 +71,8 @@ class LensReportRun(Document):
 					missing.append("Management Summary (not approved yet)")
 				continue
 			if f:
-				self.append("items", {"report_type": row["report_type"], "inbound_file": f.name, "source_kind": f.file_type.upper(), "pages": f.pages})
+				for g in by_type[row["report_type"]]:
+					self.append("items", {"report_type": row["report_type"], "inbound_file": g.name, "source_kind": g.file_type.upper(), "pages": g.pages})
 			elif row["required"]:
 				missing.append(row["report_type"])
 		self.missing_reports = "\n".join(missing)
@@ -114,3 +130,12 @@ class LensReportRun(Document):
 			frappe.throw(_("Build the report before marking it sent."))
 		self.status = "Sent"
 		self.save()
+
+
+def section_key(report_type: str, names: list[str]) -> str:
+	"""A confirmation line: the section and exactly the files seen when it was confirmed."""
+	return f"{report_type}: {', '.join(sorted(names))}"
+
+
+def _natural(name: str):
+	return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name or "")]

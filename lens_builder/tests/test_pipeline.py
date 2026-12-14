@@ -159,3 +159,10 @@ class TestLensPipeline(IntegrationTestCase):
 		self.assertEqual(classify.detect_property("Balance_Sheet_windsorp_Cash.pdf"), "WP")
 		self.assertEqual(classify.detect_property("Balance_Sheet_wp_Cash.pdf"), "WP")
 		self.assertEqual(classify.detect_property("Bank_Register_wp-old.pdf"), "WP")
+
+	def test_property_code_can_change_without_renaming(self):
+		doc = frappe.get_doc("Lens Property", "WP")
+		doc.property_code = "windsorp"
+		doc.secondary_codes = "WP"
+		doc.save()
+		self.assertEqual(frappe.db.get_value("Lens Property", "WP", "property_code"), "windsorp")

@@ -11,7 +11,7 @@
   <div v-if="view === 'list'" class="flex-1 overflow-auto px-5 pb-5">
     <table class="w-full text-base">
       <thead class="sticky top-0 bg-white"><tr class="border-b border-gray-200 text-left text-sm text-gray-600">
-        <th v-for="c in COLS" :key="c.k" class="cursor-pointer select-none py-2 pr-3 font-normal" :class="c.num && 'text-right'" @click="sortBy(c.k)">{{ c.l }}<span v-if="sort.k === c.k">{{ sort.dir > 0 ? ' ↑' : ' ↓' }}</span></th>
+        <th v-for="c in COLS" :key="c.k" class="cursor-pointer select-none whitespace-nowrap py-2 pr-3 font-normal" :class="c.num && 'text-right'" @click="sortBy(c.k)">{{ c.l }}<span v-if="sort.k === c.k">{{ sort.dir > 0 ? ' ↑' : ' ↓' }}</span></th>
       </tr></thead>
       <tbody>
         <tr v-for="t in sorted" :key="t.name" class="cursor-pointer border-b border-gray-100 hover:bg-gray-50" @click="edit(t)">

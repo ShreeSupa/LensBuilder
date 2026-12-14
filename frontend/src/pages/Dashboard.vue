@@ -26,8 +26,8 @@
           <div class="flex items-start justify-between"><div><div class="text-base font-medium">Six-month trend</div><div class="text-sm text-gray-600">Files received and reports sent, by report month</div></div>
             <div class="flex gap-4 text-sm text-gray-600"><span><i class="mr-1.5 inline-block h-2 w-2 rounded-sm bg-blue-200" />Files</span><span><i class="mr-1.5 inline-block h-2 w-2 rounded-full" style="background:#30a66d" />Sent</span></div></div>
           <svg viewBox="0 0 600 200" class="mt-3 w-full" role="img" :aria-label="'Files and sent reports for the last six months'">
-            <line v-for="g in 4" :key="g" x1="40" :x2="590" :y1="20 + (g - 1) * 50" :y2="20 + (g - 1) * 50" stroke="#eee" />
-            <text v-for="g in 4" :key="'t' + g" x="34" :y="24 + (g - 1) * 50" text-anchor="end" font-size="10" fill="#888">{{ Math.round(maxF * (1 - (g - 1) / 4)) }}</text>
+            <line v-for="g in 5" :key="g" x1="40" :x2="590" :y1="20 + (g - 1) * 37.5" :y2="20 + (g - 1) * 37.5" stroke="#eee" />
+            <text v-for="g in 5" :key="'t' + g" x="34" :y="24 + (g - 1) * 37.5" text-anchor="end" font-size="10" fill="#888">{{ Math.round(maxF * (1 - (g - 1) / 4)) }}</text>
             <g v-for="(t, i) in x.trend" :key="t.period">
               <rect :x="55 + i * 90" :y="170 - (t.files / maxF) * 150" width="50" :height="(t.files / maxF) * 150" rx="3" :fill="t.period === x.period ? '#3b7bd9' : '#bfd4f3'"><title>{{ monthLabel(t.period) }}: {{ t.files }} files</title></rect>
               <text :x="80 + i * 90" y="188" text-anchor="middle" font-size="11" fill="#666">{{ short(t.period) }}</text>

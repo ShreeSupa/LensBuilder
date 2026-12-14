@@ -39,7 +39,10 @@ def retry_unmatched():
 	"""Re-check unmatched files, e.g. after a property or report type was added."""
 	from lens_builder import classify
 
-	for f in frappe.get_all("Lens Inbound File", filters={"status": "Unmatched"}, fields=["name", "file_name"]):
+	from lens_builder.intake import settle_email
+
+	emails = set()
+	for f in frappe.get_all("Lens Inbound File", filters={"status": "Unmatched"}, fields=["name", "file_name", "communication"]):
 		prop = classify.detect_property(f.file_name)
 		rtype = classify.detect_report_type(f.file_name, prop)
 		if prop and rtype:
@@ -47,6 +50,11 @@ def retry_unmatched():
 				"property": prop, "report_type": rtype, "status": "Matched",
 				"client": frappe.db.get_value("Lens Property", prop, "client"), "match_note": "Matched on retry",
 			})
+			if f.communication:
+				emails.add(f.communication)
+	# Files matched now get the same month and repeat checks as files matched on arrival.
+	for comm in emails:
+		settle_email(frappe.get_all("Lens Inbound File", filters={"communication": comm}, pluck="name"))
 
 
 def assemble_runs() -> list[str]:

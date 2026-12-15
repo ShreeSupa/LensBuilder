@@ -24,3 +24,7 @@ scheduler_events = {
 # The Lens Builder front end (Vue, built into public/frontend) lives at /lens.
 website_route_rules = [{"from_route": "/lens/<path:app_path>", "to_route": "lens"}]
 add_to_apps_screen = [{"name": "lens_builder", "logo": "/assets/lens_builder/lens-logo.svg", "title": "Lens Builder", "route": "/lens"}]
+
+# Branded sign-in page (the styles and script act only on /login).
+web_include_css = ["/assets/lens_builder/css/lens_login.css"]
+web_include_js = ["/assets/lens_builder/js/lens_login.js"]

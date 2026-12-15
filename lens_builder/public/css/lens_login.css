@@ -1,0 +1,37 @@
+/* Cohen Commercial sign-in page. Scoped to the login page only. */
+body.lens-login{--cc-navy:#0f2740;--cc-navy-2:#173a5e;--cc-gold:#c9a45c;--cc-ink:#1b2430;background:#f6f7f9;min-height:100vh}
+body.lens-login .navbar,body.lens-login footer,body.lens-login .web-footer{display:none!important}
+body.lens-login .page-content-wrapper,body.lens-login main,body.lens-login .container{max-width:none!important;padding:0!important;margin:0!important}
+body.lens-login .lens-shell{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);min-height:100vh}
+body.lens-login .lens-brand{position:relative;overflow:hidden;color:#fff;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;
+  background:radial-gradient(1200px 600px at -10% 110%,rgba(201,164,92,.22),transparent 60%),linear-gradient(160deg,var(--cc-navy) 0%,var(--cc-navy-2) 100%)}
+body.lens-login .lens-brand svg.lens-skyline{position:absolute;left:0;right:0;bottom:0;width:100%;height:30%;opacity:.07;pointer-events:none}
+body.lens-login .lens-mark{display:flex;align-items:center;gap:14px;position:relative}
+body.lens-login .lens-mark .mono{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--cc-gold);display:grid;place-items:center;font:600 15px/1 Georgia,'Times New Roman',serif;letter-spacing:.06em;color:var(--cc-gold)}
+body.lens-login .lens-mark .name{font:600 19px/1.15 Georgia,'Times New Roman',serif;letter-spacing:.01em}
+body.lens-login .lens-mark .name small{display:block;font:500 11px/1.6 Inter,system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.65)}
+body.lens-login .lens-pitch{position:relative;max-width:460px}
+body.lens-login .lens-pitch .eyebrow{font:600 12px/1 Inter,system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--cc-gold)}
+body.lens-login .lens-pitch h1{font:500 38px/1.15 Georgia,'Times New Roman',serif;margin:16px 0 14px;color:#fff;letter-spacing:-.01em}
+body.lens-login .lens-pitch p{font:400 15px/1.6 Inter,system-ui,sans-serif;color:rgba(255,255,255,.75);margin:0}
+body.lens-login .lens-points{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:12px}
+body.lens-login .lens-points li{display:flex;gap:10px;align-items:flex-start;font:400 14px/1.5 Inter,system-ui,sans-serif;color:rgba(255,255,255,.85)}
+body.lens-login .lens-points li:before{content:"";flex:none;width:6px;height:6px;margin-top:8px;border-radius:50%;background:var(--cc-gold)}
+body.lens-login .lens-foot{position:relative;font:400 12px/1.5 Inter,system-ui,sans-serif;color:rgba(255,255,255,.55);display:flex;justify-content:space-between;gap:16px}
+body.lens-login .lens-foot em{font-style:normal;color:var(--cc-gold)}
+body.lens-login .lens-form{display:flex;align-items:center;justify-content:center;padding:48px 24px;background:#fff}
+body.lens-login .lens-form .page-card{max-width:400px!important;width:100%;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;background:transparent!important}
+body.lens-login .page-card-head .app-logo{height:40px;width:auto;max-width:200px;object-fit:contain;border-radius:0}
+body.lens-login .page-card-head h4{color:var(--cc-ink)!important;font-family:Georgia,'Times New Roman',serif;font-weight:500!important;font-size:30px!important;letter-spacing:-.01em}
+body.lens-login .form-control{height:42px;border-radius:8px;border:1px solid #d9dde3;background:#fff;box-shadow:none}
+body.lens-login .form-control:focus{border-color:var(--cc-navy-2);box-shadow:0 0 0 3px rgba(23,58,94,.14)}
+body.lens-login .es-button[data-variant="solid"]{height:42px;border-radius:8px;background:var(--cc-navy)!important;color:#fff!important;font-weight:600}
+body.lens-login .es-button[data-variant="solid"]:hover{background:var(--cc-navy-2)!important}
+body.lens-login .btn-login-option{height:42px;border-radius:8px;border:1px solid #d9dde3;background:#fff!important;color:var(--cc-ink)!important}
+body.lens-login .lens-help{margin-top:28px;font:400 13px/1.5 Inter,system-ui,sans-serif;color:#6b7480;text-align:center}
+@media (max-width:900px){
+  body.lens-login .lens-shell{grid-template-columns:1fr}
+  body.lens-login .lens-brand{padding:28px 24px 32px;min-height:auto;gap:28px}
+  body.lens-login .lens-pitch h1{font-size:28px}
+  body.lens-login .lens-points,body.lens-login .lens-foot,body.lens-login svg.lens-skyline{display:none}
+}

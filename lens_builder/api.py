@@ -368,10 +368,20 @@ def email_report(name: str, to: str, subject: str, message: str, cc: str | None 
 	for e in recipients + copies:
 		if not validate_email_address(e):
 			frappe.throw(_("{0} is not a valid email address.").format(e))
+	from lens_builder import email_templates as et
+
+	prop = frappe.get_doc("Lens Property", run.property)
+	client = frappe.get_doc("Lens Client", prop.client)
+	fname = run.output_file.rsplit("/", 1)[-1]
+	body = et.message_html(message)
+	_, html = et.render(et.REPORT, {
+		"title": client.cover_title or "Management Report", "period_label": getdate(run.period).strftime("%B %Y"),
+		"property_name": prop.property_name, "message": body, "file_name": fname, "pages": run.page_count or "",
+		"sections": [i.report_type for i in run.items if i.report_type not in ("Cover Page", "Table of Contents")],
+	}, subject, body)
 	frappe.sendmail(
-		recipients=recipients, cc=copies, subject=subject,
-		message=frappe.utils.escape_html(message).replace("\n", "<br>"),
-		attachments=[{"fname": run.output_file.rsplit("/", 1)[-1], "fcontent": _file_bytes(run.output_file)}],
+		recipients=recipients, cc=copies, subject=subject, message=html,
+		attachments=[{"fname": fname, "fcontent": _file_bytes(run.output_file)}],
 		reference_doctype="Lens Report Run", reference_name=run.name, now=True,
 	)
 	run.sent_to = ", ".join(recipients + copies)
@@ -783,10 +793,22 @@ def email_group_report(group: str, period: str, to: str, subject: str, message: 
 	for e in recipients + copies:
 		if not validate_email_address(e):
 			frappe.throw(_("{0} is not a valid email address.").format(e))
+	from lens_builder import email_templates as et
+
+	client = frappe.get_doc("Lens Client", frappe.db.get_value("Lens Property", doc.properties[0].property, "client")) if doc.properties else None
+	fname = rep.output_file.rsplit("/", 1)[-1]
+	body = et.message_html(message)
+	props = []
+	for row in doc.properties:
+		pages = frappe.db.get_value("Lens Report Run", {"property": row.property, "period": p}, "page_count")
+		props.append({"name": frappe.db.get_value("Lens Property", row.property, "property_name") or row.property, "pages": pages or ""})
+	_, html = et.render(et.GROUP, {
+		"title": (client and client.cover_title) or "Management Report", "period_label": getdate(p).strftime("%B %Y"),
+		"group_name": doc.group_name, "message": body, "file_name": fname, "pages": rep.page_count or "", "properties": props,
+	}, subject, body)
 	frappe.sendmail(
-		recipients=recipients, cc=copies, subject=subject,
-		message=frappe.utils.escape_html(message).replace("\n", "<br>"),
-		attachments=[{"fname": rep.output_file.rsplit("/", 1)[-1], "fcontent": _file_bytes(rep.output_file)}],
+		recipients=recipients, cc=copies, subject=subject, message=html,
+		attachments=[{"fname": fname, "fcontent": _file_bytes(rep.output_file)}],
 		reference_doctype="Lens Group Report", reference_name=rep.name, now=True,
 	)
 	now, sent_to = frappe.utils.now_datetime(), ", ".join(recipients + copies)

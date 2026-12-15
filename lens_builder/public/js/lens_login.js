@@ -10,7 +10,7 @@
 	shell.className = "lens-shell";
 	shell.innerHTML = `
 	<aside class="lens-brand" aria-hidden="false">
-		<div class="lens-mark"><span class="mono">CC</span><span class="name">Cohen Commercial<small>Commercial Real Estate</small></span></div>
+		<div class="lens-mark"><span class="mono"><img src="/assets/lens_builder/cc-logo-mark.png" alt=""></span><span class="name">Cohen Commercial<small>Commercial Real Estate</small></span></div>
 		<div class="lens-pitch">
 			<div class="eyebrow">Lens Builder</div>
 			<h1>Monthly management reports, assembled for you.</h1>
@@ -32,7 +32,7 @@
 	document.querySelectorAll(".page-card-head .app-logo").forEach((img) => {
 		img.alt = "Cohen Commercial";
 		img.onerror = () => img.remove();
-		img.src = "https://cohencommercial.com/images/ccr-logo.png";
+		img.src = "/assets/lens_builder/cc-logo.png";
 	});
 	document.querySelectorAll("section.for-login .page-card-subtitle").forEach((p) => (p.textContent = "Sign in to Lens Builder to continue."));
 	document.title = "Sign in · Cohen Commercial";

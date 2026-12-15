@@ -101,13 +101,27 @@ def _alert(run: str, error: str | None):
 	to = [x.strip() for x in (settings().alert_emails or "").replace(",", "\n").splitlines() if x.strip()]
 	if not to:
 		return
+	from frappe.utils import escape_html, format_datetime, get_url
+
+	from lens_builder import email_templates as et
+
+	r = frappe.db.get_value("Lens Sync Run", run, ["started", "files_found", "files_filed"], as_dict=True) or {}
+	problems = []
+	for log in frappe.get_all("Lens Import Log", filters={"sync_run": run}, fields=["file_name", "problems"]):
+		for line in (log.problems or "").splitlines():
+			file, _, problem = line.partition(": ")
+			problems.append({"file": file if problem else log.file_name, "problem": problem or line})
+	if error and not problems:
+		problems.append({"file": "Sync run", "problem": error.strip().splitlines()[-1][:300]})
+	subject = f"Lens Builder: report intake failed ({run})"
+	fallback = f"<p>Sync run {escape_html(run)} failed.</p><p>Open Lens Builder &gt; Settings &gt; Sync runs for details.</p>"
+	subject, html = et.render(et.ALERT, {
+		"run": run, "when": format_datetime(r.get("started"), "d MMM yyyy, HH:mm") if r.get("started") else "",
+		"found": r.get("files_found") or 0, "filed": r.get("files_filed") or 0, "problems": problems,
+		"import_log_url": get_url("/lens/settings"),
+	}, subject, fallback)
 	try:
-		frappe.sendmail(
-			recipients=to,
-			subject=f"Lens Builder sync failed: {run}",
-			message=f"<p>Sync run {run} failed.</p><p>Open Lens Builder &gt; Settings &gt; Sync runs for details.</p>"
-			+ (f"<pre>{frappe.utils.escape_html(error[-2000:])}</pre>" if error else ""),
-		)
+		frappe.sendmail(recipients=to, subject=subject, message=html)
 	except Exception:
 		frappe.log_error("Lens Builder could not send the sync alert")
 

@@ -28,3 +28,6 @@ add_to_apps_screen = [{"name": "lens_builder", "logo": "/assets/lens_builder/len
 # Branded sign-in page (the styles and script act only on /login).
 web_include_css = ["/assets/lens_builder/css/lens_login.css"]
 web_include_js = ["/assets/lens_builder/js/lens_login.js"]
+
+# Cohen Commercial icon in the browser tab (desk, sign-in and web pages; Website Settings can override).
+website_context = {"favicon": "/assets/lens_builder/cc-favicon.ico", "splash_image": "/assets/lens_builder/cc-logo-mark.png"}

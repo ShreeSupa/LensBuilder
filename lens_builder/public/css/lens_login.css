@@ -7,7 +7,7 @@ body.lens-login .lens-brand{position:relative;overflow:hidden;color:#fff;padding
   background:radial-gradient(1200px 600px at -10% 110%,rgba(201,164,92,.22),transparent 60%),linear-gradient(160deg,var(--cc-navy) 0%,var(--cc-navy-2) 100%)}
 body.lens-login .lens-brand svg.lens-skyline{position:absolute;left:0;right:0;bottom:0;width:100%;height:30%;opacity:.07;pointer-events:none}
 body.lens-login .lens-mark{display:flex;align-items:center;gap:14px;position:relative}
-body.lens-login .lens-mark .mono{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--cc-gold);display:grid;place-items:center;font:600 15px/1 Georgia,'Times New Roman',serif;letter-spacing:.06em;color:var(--cc-gold)}
+body.lens-login .lens-mark .mono{width:48px;height:48px;border-radius:10px;background:#fff;display:grid;place-items:center;overflow:hidden}body.lens-login .lens-mark .mono img{width:100%;height:100%;object-fit:contain}
 body.lens-login .lens-mark .name{font:600 19px/1.15 Georgia,'Times New Roman',serif;letter-spacing:.01em}
 body.lens-login .lens-mark .name small{display:block;font:500 11px/1.6 Inter,system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.65)}
 body.lens-login .lens-pitch{position:relative;max-width:460px}
@@ -21,7 +21,7 @@ body.lens-login .lens-foot{position:relative;font:400 12px/1.5 Inter,system-ui,s
 body.lens-login .lens-foot em{font-style:normal;color:var(--cc-gold)}
 body.lens-login .lens-form{display:flex;align-items:center;justify-content:center;padding:48px 24px;background:#fff}
 body.lens-login .lens-form .page-card{max-width:400px!important;width:100%;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;background:transparent!important}
-body.lens-login .page-card-head .app-logo{height:40px;width:auto;max-width:200px;object-fit:contain;border-radius:0}
+body.lens-login .page-card-head img.app-logo{height:84px!important;max-height:none!important;width:auto!important;max-width:220px!important;object-fit:contain;border-radius:0}
 body.lens-login .page-card-head h4{color:var(--cc-ink)!important;font-family:Georgia,'Times New Roman',serif;font-weight:500!important;font-size:30px!important;letter-spacing:-.01em}
 body.lens-login .form-control{height:42px;border-radius:8px;border:1px solid #d9dde3;background:#fff;box-shadow:none}
 body.lens-login .form-control:focus{border-color:var(--cc-navy-2);box-shadow:0 0 0 3px rgba(23,58,94,.14)}

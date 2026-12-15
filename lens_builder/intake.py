@@ -73,7 +73,27 @@ def process_communication(communication: str) -> list[str]:
 			# Attachments can arrive one at a time; settle the month over the whole email each time.
 			settle_email(frappe.get_all("Lens Inbound File", filters={"communication": communication}, pluck="name"))
 		_log_taken(taken, comm, "Email")
+		_rebuild_now(created)
 	return created
+
+
+def _rebuild_now(created):
+	"""Update the reports these files belong to straight away, not at the next scheduled run."""
+	if not created:
+		return
+	from lens_builder import tasks
+
+	pairs = frappe.get_all(
+		"Lens Inbound File",
+		filters={"name": ["in", created], "status": ["in", ["Matched", "Used"]]},
+		fields=["property", "period"],
+		distinct=True,
+	)
+	try:
+		tasks.assemble_runs(pairs)
+	except Exception:
+		# The scheduled run will try again; filing must not fail because a build did.
+		frappe.log_error("Lens Builder could not rebuild after new files")
 
 
 def _log_taken(taken, comm, source):
@@ -290,4 +310,5 @@ def process_upload(file_doc: str) -> list[str]:
 			_agree_on_property(created, clients)
 			settle_email(created)
 		_log_taken(taken, comm, "Upload")
+		_rebuild_now(created)
 	return created

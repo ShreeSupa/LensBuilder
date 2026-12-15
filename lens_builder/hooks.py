@@ -14,7 +14,10 @@ doc_events = {
 
 # Safety net: picks up any email or file the event hook missed, then builds ready runs.
 scheduler_events = {
-	"cron": {"*/5 * * * *": ["lens_builder.tasks.run_pipeline"]},
+	"cron": {
+		"*/5 * * * *": ["lens_builder.tasks.run_pipeline"],
+		"* * * * *": ["lens_builder.tasks.pull_reporting_mailbox"],
+	},
 	"daily": ["lens_builder.sync_log.clear_old_logs"],
 }
 

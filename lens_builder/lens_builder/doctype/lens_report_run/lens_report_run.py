@@ -80,7 +80,7 @@ class LensReportRun(Document):
 			self.status = "Collecting" if missing else "Ready"
 		changed = before != [(i.report_type, i.inbound_file, i.source_kind) for i in self.items]
 		if changed and self.status == "Built":
-			self.status = "Ready"
+			self.status = "Collecting" if missing else "Ready"
 		return changed
 
 	@frappe.whitelist(methods=["POST"])
